@@ -152,7 +152,9 @@
         var searchHostContainer = table.closest("[data-list-search-host]");
         var searchHostId = searchHostContainer && searchHostContainer.getAttribute("data-list-search-host");
         var searchHost = searchHostId && document.getElementById(searchHostId);
-        if (searchHost) searchHost.appendChild(search);
+        var searchPosition = searchHost && searchHost.querySelector("[data-list-search-position]");
+        if (searchPosition) searchPosition.parentNode.replaceChild(search, searchPosition);
+        else if (searchHost) searchHost.appendChild(search);
         else table.insertAdjacentElement("beforebegin", search);
 
         var empty = document.createElement("p");

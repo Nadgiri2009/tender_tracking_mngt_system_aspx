@@ -10,7 +10,8 @@ Classic ASP.NET Web Forms (`.aspx` + C# code-behind) on .NET Framework 4.8, ADO.
 | `Helpers/` | Session/permission handling, database helpers, workflow rules, application services, and secure upload handling |
 | `Content/Styles.css` | Site styling |
 | `SMC_TENDER_DATABASE.sql` | SQLCMD-mode database installer |
-| `Migrations/TenderDatabaseChanges.sql` | One dependency-ordered SQL script with dated sections covering all tender schema and workflow changes |
+| `Migrations/TenderDatabaseChanges.sql` | Dependency-ordered SQL script with dated sections covering the tender schema and workflow changes |
+| `Migrations/TenderWorkflowRestructure.sql` | Required follow-up migration for JE second-level verification and workflow-stage progress |
 | `Scripts/SeedDemoTenderData.sql`, `Scripts/ResetDemoTenderData.sql` | Safely seed and reset DEMO-PORTAL records in the local development database |
 | `Web.config`, `Global.asax`, `DepartmentModule.csproj` | Configuration and project |
 | `Uploads/` | Private document storage; the app-pool identity needs write access |
@@ -22,6 +23,8 @@ Classic ASP.NET Web Forms (`.aspx` + C# code-behind) on .NET Framework 4.8, ADO.
    For an existing database use `InstallMode=Upgrade -v BackupVerified=YES` only after a verified backup and a rehearsal on a restored copy.
    After running the base installer on a fresh or upgraded database, provision the active workflow roles (`JE`, `TENDER_CELL`, `CHAIRMAN`, and `DIRECTOR_AUDITOR`), back up and rehearse the database, then apply the consolidated migration script in its listed order:
    `sqlcmd -S "<server>" -d "<db>" -E -b -i "Migrations\TenderDatabaseChanges.sql"`.
+   The current workflow code also requires the follow-up migration below. It creates and backfills workflow-stage progress and, when needed, inserts the JE second-level verification stage and adjusts later stage order values. Back up and rehearse it, and coordinate its application around active workflow assignments:
+   `sqlcmd -S "<server>" -d "<db>" -E -b -i "Migrations\TenderWorkflowRestructure.sql"`.
    The script contains dated sections for tender form/schema extensions, wizard and master data, GIS geometry, document management and verification, schedule history, and workflow stages. `GO` separators preserve the original SQL Server batch scopes. Most sections are additive and safe to rerun; the workflow stage-alignment section intentionally refuses to reorder stages while a non-initial version-2 assignment is active. Review that condition before applying on an active deployment.
    Finishing a GIS boundary captures a 2x PNG of the visible OpenStreetMap street map with the selected boundary and centroid, then attaches it to the existing GIS image upload for normal private file storage. Map tiles must load for automatic capture; a JPEG or PNG can still be uploaded manually. This is a street-map snapshot, not satellite imagery.
    Tender Cell manages tender-document uploads and verification; tender creation by JE does not accept document uploads. The document workspace supports multiple files with a 10 MB per-file server limit, version snapshots, and authorized downloads. GIS boundaries persist as typed LineString or Polygon GeoJSON while retaining the legacy coordinate columns.

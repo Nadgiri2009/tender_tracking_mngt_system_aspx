@@ -18,6 +18,7 @@
                 <asp:ListItem Text="Scheduled" Value="Scheduled" /><asp:ListItem Text="Active" Value="Active" />
                 <asp:ListItem Text="Closed" Value="Closed" /><asp:ListItem Text="Published" Value="Published" />
             </asp:DropDownList></div>
+            <span data-list-search-position="true" hidden="hidden"></span>
             <asp:Button ID="FilterButton" runat="server" Text="Apply filters" CssClass="button" OnClick="FilterButton_Click" />
             <asp:Button ID="ClearFiltersButton" runat="server" Text="Clear filters" CssClass="button secondary"
                 OnClick="ClearFiltersButton_Click" CausesValidation="false" />
