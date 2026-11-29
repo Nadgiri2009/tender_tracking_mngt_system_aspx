@@ -269,7 +269,7 @@ namespace DepartmentModule.Pages
                             TenderGrid.DataBind();
                         }
                     }
-                    PageSummary.Text = String.Format(CultureInfo.CurrentCulture, "Page {0} of {1} · {2} tenders total", page, pages, count);
+                    PageSummary.Text = String.Format(CultureInfo.CurrentCulture, "{0} tenders total", count);
                 }
             }
             catch (SqlException ex)

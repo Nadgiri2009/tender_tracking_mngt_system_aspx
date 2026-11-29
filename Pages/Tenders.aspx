@@ -7,7 +7,7 @@
     </div>
     <asp:Literal ID="Message" runat="server" />
     <section class="card">
-        <div class="row">
+        <div class="row tender-list-controls" id="TenderListControls">
             <div class="field"><label for="StatusFilter">Tender status</label><asp:DropDownList ID="StatusFilter" runat="server" /></div>
             <div class="field"><label for="AssignedOfficerFilter">Assigned officer</label><asp:DropDownList ID="AssignedOfficerFilter" runat="server" /></div>
             <div class="field"><label for="DepartmentFilter">Department</label><asp:DropDownList ID="DepartmentFilter" runat="server" /></div>
@@ -22,7 +22,7 @@
             <asp:Button ID="ClearFiltersButton" runat="server" Text="Clear filters" CssClass="button secondary"
                 OnClick="ClearFiltersButton_Click" CausesValidation="false" />
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" data-list-search-host="TenderListControls">
             <asp:GridView ID="TenderGrid" runat="server" AutoGenerateColumns="false" AllowPaging="true" AllowCustomPaging="true" AllowSorting="true"
                 CssClass="compact-grid tenders-grid"
                 PageSize="25" GridLines="None" EmptyDataText="No tenders match your filters."
@@ -57,6 +57,6 @@
                 </Columns>
             </asp:GridView>
         </div>
-        <div class="pagination"><asp:Literal ID="PageSummary" runat="server" /><span>Page size: 25</span></div>
+        <div class="pagination"><asp:Literal ID="PageSummary" runat="server" /><span>10 per page</span></div>
     </section>
 </asp:Content>

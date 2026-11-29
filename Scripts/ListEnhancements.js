@@ -149,7 +149,11 @@
         input.setAttribute("autocomplete", "off");
         label.appendChild(input);
         search.appendChild(label);
-        table.insertAdjacentElement("beforebegin", search);
+        var searchHostContainer = table.closest("[data-list-search-host]");
+        var searchHostId = searchHostContainer && searchHostContainer.getAttribute("data-list-search-host");
+        var searchHost = searchHostId && document.getElementById(searchHostId);
+        if (searchHost) searchHost.appendChild(search);
+        else table.insertAdjacentElement("beforebegin", search);
 
         var empty = document.createElement("p");
         empty.className = "grid-list-empty";
