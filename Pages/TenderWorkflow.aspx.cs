@@ -20,10 +20,11 @@ namespace DepartmentModule.Pages
             JeDocumentCorrectionPanel, SecondaryVerificationPanel,
             RejectedOpeningReverificationPanel,
             ShortfallCreationPanel, ShortfallApprovalPanel, FinancialOpeningApprovalPanel,
+            FinancialOpeningRejectionPanel,
             FinancialBidEntryPanel, AuditorFinancialReviewPanel, FinancialResubmitPanel,
             WorkOrderCreatePanel, WorkOrderGeneratePanel, AgreementCreatePanel,
             AgreementGeneratePanel, CompleteTenderPanel, ShortfallClearancePanel;
-        protected GridView WorkflowQueue, HistoryGrid, PrimaryBidderGrid, PrimaryDocumentGrid,
+        protected GridView WorkflowQueue, ProcessedWorkflowQueue, HistoryGrid, PrimaryBidderGrid, PrimaryDocumentGrid,
             JeRequirementDocumentsGrid, CellRequirementDocumentsGrid,
             SecondaryApplicationsGrid, ShortfallItemsGrid, FinancialEntryGrid, FinancialReviewGrid,
             GeneratedDocumentsGrid, ShortfallClearanceGrid, ShortfallApplicationsGrid;
@@ -35,13 +36,16 @@ namespace DepartmentModule.Pages
             CellDocumentVerificationRemarksText, RequiredTenderDocumentsText,
             JeSecondLevelRemarksText,
             FinancialOpeningRemarksText, FinancialEntryRemarksText, FinancialDecisionRemarksText,
-            FinancialResubmissionRemarksText, WorkOrderNumberText, WorkOrderIssueDateText,
+            FinancialResubmissionRemarksText, FinancialOpeningRejectionRemarksText,
+            WorkOrderNumberText, WorkOrderIssueDateText,
             WorkDescriptionText, WorkOrderTermsText, WorkOrderSignatoryText, AgreementNumberText,
             AgreementDateText, AgreementTermsText, AgreementSignatoryText;
         protected DropDownList SelectedFinancialBidSelect;
         protected Literal WorkOrderBidderName, WorkOrderBidAmount,
             AgreementBidderName, AgreementBidAmount, PublicationScheduleSummary,
-            TenderSubmissionReadinessSummaryText;
+            TenderSubmissionReadinessSummaryText, FinancialOpeningReturnReason,
+            FinancialOpeningReviewSummary, FinancialBidEntryApprovalSummary,
+            AuditFinancialOpeningSummary, JeVerificationScheduleSummary;
         protected Button SubmitDraftButton, PublishButton, OpenTechnicalBidsButton,
             CompletePrimaryVerificationButton, ForwardToTenderCellButton,
             CompleteSecondaryVerificationButton, SendToShortfallCreationButton,
@@ -50,10 +54,12 @@ namespace DepartmentModule.Pages
             ReturnFinancialReviewButton, ResubmitFinancialReviewButton, CreateWorkOrderButton,
             GenerateWorkOrderButton, CreateAgreementButton, GenerateAgreementButton,
             CompleteTenderButton;
+        protected Button ResubmitFinancialOpeningButton;
         protected Button ApproveInitialTenderDocumentsButton, RaiseTenderDocumentShortfallButton,
             ResubmitTenderDocumentsButton;
         protected Button CompleteJeSecondLevelVerificationButton, ReturnTenderToCellButton;
-        protected HyperLink TenderDocumentVerificationLink, CorrectTenderDocumentsLink;
+        protected HyperLink TenderDocumentVerificationLink, CorrectTenderDocumentsLink,
+            TenderCellDatesLink, AuditTenderDetailsLink, FinancialOpeningTenderDetailsLink;
         protected Literal TenderDocumentShortfallSummary, TenderDocumentCorrectionShortfallSummary;
         protected Button ReverifiedOpeningToChairmanButton, ReverifiedOpeningToShortfallButton;
 
@@ -192,6 +198,56 @@ namespace DepartmentModule.Pages
                         adapter.Fill(data);
                         WorkflowQueue.DataSource = data;
                         WorkflowQueue.DataBind();
+                    }
+
+                    using (SqlCommand processedCommand = new SqlCommand(
+                        @"SELECT t.TenderId,t.TenderNumber,t.Title,d.DepartmentName,t.CurrentStatus,
+                                 MAX(h.ActionAtUtc) AS LastProcessedAtUtc
+                          FROM dbo.TenderWorkflowHistory h
+                          INNER JOIN dbo.Tender t
+                            ON t.TenderId=h.TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0
+                          INNER JOIN dbo.Departments d ON d.DepartmentId=t.DepartmentId
+                          WHERE h.WorkflowVersion=2 AND h.RoleId=@RoleId
+                            AND
+                            (
+                                @IsAdmin=1
+                                OR (@IsContractor=1 AND h.UserId=@UserId)
+                                OR
+                                (
+                                    @IsContractor=0
+                                    AND
+                                    (
+                                        @IsDepartmentScopedRole=0
+                                        OR h.UserId=@UserId
+                                        OR (@DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId)
+                                    )
+                                )
+                            )
+                            AND NOT EXISTS
+                            (
+                                SELECT 1
+                                FROM dbo.TenderWorkflowAssignments currentAssignment
+                                WHERE currentAssignment.TenderId=t.TenderId
+                                  AND currentAssignment.IsCurrent=1
+                                  AND currentAssignment.AssignedRoleId=@RoleId
+                            )
+                          GROUP BY t.TenderId,t.TenderNumber,t.Title,d.DepartmentName,t.CurrentStatus
+                          ORDER BY MAX(h.ActionAtUtc) DESC,t.TenderId DESC;", connection))
+                    {
+                        ModuleDb.AddParameter(processedCommand, "@IsAdmin", SqlDbType.Bit, IsSystemAdministrator);
+                        ModuleDb.AddParameter(processedCommand, "@IsContractor", SqlDbType.Bit, HasAnyRole("ExternalBidder"));
+                        ModuleDb.AddParameter(processedCommand, "@IsDepartmentScopedRole", SqlDbType.Bit, IsJeAdministrator);
+                        ModuleDb.AddParameter(processedCommand, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                        ModuleDb.AddParameter(processedCommand, "@UserId", SqlDbType.Int, CurrentUserId);
+                        ModuleDb.AddParameter(processedCommand, "@DepartmentId", SqlDbType.Int,
+                            CurrentDepartmentId.HasValue ? (object)CurrentDepartmentId.Value : null);
+                        using (SqlDataAdapter adapter = new SqlDataAdapter(processedCommand))
+                        {
+                            DataTable data = new DataTable();
+                            adapter.Fill(data);
+                            ProcessedWorkflowQueue.DataSource = data;
+                            ProcessedWorkflowQueue.DataBind();
+                        }
                     }
                 }
             }
@@ -353,6 +409,9 @@ namespace DepartmentModule.Pages
                             FinancialOpeningApprovalPanel.Visible = canAct &&
                                 stageName == "Final_Samiti_ApproveFinancialOpening" &&
                                 HasPermission("financial.open.approve");
+                            FinancialOpeningRejectionPanel.Visible = canAct &&
+                                stageName == "Final_JE_ReviewFinancialOpeningRejection" &&
+                                HasPermission("financial.open.execute");
                             FinancialBidEntryPanel.Visible = canAct &&
                                 stageName == "Final_JE_OpenFinancialBids" &&
                                 HasPermission("financial.open.execute");
@@ -383,11 +442,27 @@ namespace DepartmentModule.Pages
                     }
                     if (InitialTenderCellVerificationPanel.Visible)
                     {
+                        TenderCellDatesLink.NavigateUrl =
+                            "~/Pages/TenderCellDates.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
                         TenderDocumentVerificationLink.NavigateUrl =
                             "~/Pages/TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture) +
                             "#tender-documents-section";
                         LoadTenderDocumentShortfallSummary(connection);
                         BindRequirementDocumentReviewGrid(connection, CellRequirementDocumentsGrid, "TENDER_CELL");
+                    }
+                    if (FinancialOpeningRejectionPanel.Visible)
+                        BindFinancialOpeningReturnReason(connection);
+                    if (FinancialOpeningApprovalPanel.Visible ||
+                        FinancialBidEntryPanel.Visible || AuditorFinancialReviewPanel.Visible ||
+                        JeSecondLevelVerificationPanel.Visible)
+                    {
+                        string financialOpeningSummary = LoadFinancialOpeningReviewSummary(connection);
+                        FinancialOpeningReviewSummary.Text = financialOpeningSummary;
+                        FinancialBidEntryApprovalSummary.Text = financialOpeningSummary;
+                        AuditFinancialOpeningSummary.Text = financialOpeningSummary;
+                        JeVerificationScheduleSummary.Text = financialOpeningSummary;
+                        FinancialOpeningTenderDetailsLink.NavigateUrl =
+                            "~/Pages/TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
                     }
                     if (JeSecondLevelVerificationPanel.Visible)
                         BindRequirementDocumentReviewGrid(connection, JeRequirementDocumentsGrid, "JE");
@@ -418,7 +493,11 @@ namespace DepartmentModule.Pages
                     if (FinancialBidEntryPanel.Visible)
                         BindFinancialEntryGrid(connection);
                     if (AuditorFinancialReviewPanel.Visible)
+                    {
+                        AuditTenderDetailsLink.NavigateUrl =
+                            "~/Pages/TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
                         BindFinancialReview(connection);
+                    }
                     if (WorkOrderCreatePanel.Visible)
                         BindApprovedBidder(connection);
                     if (AgreementCreatePanel.Visible)
@@ -453,6 +532,169 @@ namespace DepartmentModule.Pages
                 HistoryGrid.DataSource = data;
                 HistoryGrid.DataBind();
             }
+        }
+
+        private void BindFinancialOpeningReturnReason(SqlConnection connection)
+        {
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT TOP (1) h.Remarks,u.FullName,h.ActionAtUtc
+                  FROM dbo.TenderWorkflowHistory h
+                  INNER JOIN dbo.WorkflowStages s ON s.StageId=h.StageId
+                  INNER JOIN dbo.Users u ON u.UserId=h.UserId
+                  WHERE h.TenderId=@TenderId
+                    AND s.StageName=N'Final_Samiti_ApproveFinancialOpening'
+                    AND h.NewStatus=N'Financial Bid Opening Rejected'
+                  ORDER BY h.ActionAtUtc DESC,h.WorkflowHistoryId DESC;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    if (!reader.Read())
+                    {
+                        FinancialOpeningReturnReason.Text =
+                            "No return remarks were found. Contact an administrator before proceeding.";
+                        return;
+                    }
+                    string actor = Convert.ToString(reader["FullName"]);
+                    string remarks = reader["Remarks"] == DBNull.Value
+                        ? String.Empty : Convert.ToString(reader["Remarks"]);
+                    string actionDate = Convert.ToDateTime(reader["ActionAtUtc"], CultureInfo.InvariantCulture)
+                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                    FinancialOpeningReturnReason.Text = "<strong>" + HttpUtility.HtmlEncode(actor) +
+                        " · " + HttpUtility.HtmlEncode(actionDate) + ":</strong> " +
+                        HttpUtility.HtmlEncode(remarks);
+                }
+            }
+        }
+
+        private string LoadFinancialOpeningReviewSummary(SqlConnection connection)
+        {
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT t.PublicationScheduledUtc,t.SubmissionStartDate,t.SubmissionDeadline,
+                         t.TechnicalBidOpeningScheduledUtc,t.FinancialBidOpeningScheduledUtc,
+                         t.PreBidMeetingUtc,schedule.PublicationStartUtc,schedule.CurrentClosingUtc,
+                         (SELECT COUNT(1) FROM dbo.TenderDocuments d
+                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0) AS DocumentCount,
+                         (SELECT COUNT(1)
+                          FROM dbo.TenderDocuments d
+                          OUTER APPLY
+                          (
+                              SELECT TOP (1) h.VerificationStatus
+                              FROM dbo.TenderRequirementVerificationHistory h
+                              WHERE h.TenderId=d.TenderId AND h.DocumentId=d.DocumentId
+                                AND h.ReviewStage=N'TENDER_CELL'
+                                AND h.DocumentRevision=d.DocumentRevision
+                              ORDER BY h.ReviewedAtUtc DESC,h.VerificationHistoryId DESC
+                          ) review
+                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0
+                            AND review.VerificationStatus=N'Verified') AS CellVerifiedCount,
+                         (SELECT COUNT(1)
+                          FROM dbo.TenderDocuments d
+                          OUTER APPLY
+                          (
+                              SELECT TOP (1) h.VerificationStatus
+                              FROM dbo.TenderRequirementVerificationHistory h
+                              WHERE h.TenderId=d.TenderId AND h.DocumentId=d.DocumentId
+                                AND h.ReviewStage=N'JE'
+                                AND h.DocumentRevision=d.DocumentRevision
+                              ORDER BY h.ReviewedAtUtc DESC,h.VerificationHistoryId DESC
+                          ) review
+                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0
+                            AND review.VerificationStatus=N'Verified') AS JeVerifiedCount,
+                         jeReview.NewStatus AS JeVerificationStatus,jeReview.FullName AS JeVerifiedBy,
+                         jeReview.ActionAtUtc AS JeVerifiedAt,jeReview.Remarks AS JeVerificationRemarks,
+                         chairmanReview.NewStatus AS ChairmanDecision,chairmanReview.FullName AS ChairmanName,
+                         chairmanReview.ActionAtUtc AS ChairmanDecisionAt,chairmanReview.Remarks AS ChairmanRemarks
+                  FROM dbo.Tender t
+                  LEFT JOIN dbo.TenderPublicationSchedule schedule ON schedule.TenderId=t.TenderId
+                  OUTER APPLY
+                  (
+                      SELECT TOP (1) h.NewStatus,h.ActionAtUtc,h.Remarks,u.FullName
+                      FROM dbo.TenderWorkflowHistory h
+                      INNER JOIN dbo.WorkflowStages stage ON stage.StageId=h.StageId
+                      INNER JOIN dbo.Users u ON u.UserId=h.UserId
+                      WHERE h.TenderId=t.TenderId
+                        AND stage.StageName=N'Final_JE_SecondLevelTenderDocumentVerification'
+                      ORDER BY h.ActionAtUtc DESC,h.WorkflowHistoryId DESC
+                  ) jeReview
+                  OUTER APPLY
+                  (
+                      SELECT TOP (1) h.NewStatus,h.ActionAtUtc,h.Remarks,u.FullName
+                      FROM dbo.TenderWorkflowHistory h
+                      INNER JOIN dbo.WorkflowStages stage ON stage.StageId=h.StageId
+                      INNER JOIN dbo.Users u ON u.UserId=h.UserId
+                      WHERE h.TenderId=t.TenderId
+                        AND stage.StageName=N'Final_Samiti_ApproveFinancialOpening'
+                      ORDER BY h.ActionAtUtc DESC,h.WorkflowHistoryId DESC
+                  ) chairmanReview
+                  WHERE t.TenderId=@TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0;",
+                connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    if (!reader.Read())
+                        throw new InvalidOperationException("The tender approval details are unavailable.");
+
+                    int documentCount = Convert.ToInt32(reader["DocumentCount"], CultureInfo.InvariantCulture);
+                    int cellVerifiedCount = Convert.ToInt32(reader["CellVerifiedCount"], CultureInfo.InvariantCulture);
+                    int jeVerifiedCount = Convert.ToInt32(reader["JeVerifiedCount"], CultureInfo.InvariantCulture);
+                    string cellStatus = documentCount == 0 ? "No documents uploaded"
+                        : "Verified " + cellVerifiedCount.ToString(CultureInfo.InvariantCulture) + "/" +
+                          documentCount.ToString(CultureInfo.InvariantCulture);
+                    string jeStatus = documentCount == 0 ? "No documents uploaded"
+                        : "Verified " + jeVerifiedCount.ToString(CultureInfo.InvariantCulture) + "/" +
+                          documentCount.ToString(CultureInfo.InvariantCulture);
+
+                    string availability = FormatWorkflowDate(reader["PublicationStartUtc"]) + " – " +
+                        FormatWorkflowDate(reader["CurrentClosingUtc"]);
+                    string bidSubmission = FormatWorkflowDate(reader["SubmissionStartDate"]) + " – " +
+                        FormatWorkflowDate(reader["SubmissionDeadline"]);
+                    string jeDetails = reader["JeVerificationStatus"] == DBNull.Value
+                        ? "Pending"
+                        : Convert.ToString(reader["JeVerificationStatus"]) + " by " +
+                          Convert.ToString(reader["JeVerifiedBy"]) + " on " +
+                          FormatWorkflowDate(reader["JeVerifiedAt"]);
+                    if (reader["JeVerificationRemarks"] != DBNull.Value &&
+                        !String.IsNullOrWhiteSpace(Convert.ToString(reader["JeVerificationRemarks"])))
+                        jeDetails += " — " + Convert.ToString(reader["JeVerificationRemarks"]);
+
+                    string chairmanDetails = reader["ChairmanDecision"] == DBNull.Value
+                        ? "Not recorded"
+                        : Convert.ToString(reader["ChairmanDecision"]) + " by " +
+                          Convert.ToString(reader["ChairmanName"]) + " on " +
+                          FormatWorkflowDate(reader["ChairmanDecisionAt"]);
+                    if (reader["ChairmanRemarks"] != DBNull.Value &&
+                        !String.IsNullOrWhiteSpace(Convert.ToString(reader["ChairmanRemarks"])))
+                        chairmanDetails += " — " + Convert.ToString(reader["ChairmanRemarks"]);
+
+                    return "<strong>Publication:</strong> " +
+                        HttpUtility.HtmlEncode(FormatWorkflowDate(reader["PublicationScheduledUtc"])) +
+                        " · <strong>Document availability:</strong> " +
+                        HttpUtility.HtmlEncode(availability) +
+                        " · <strong>Pre-bid:</strong> " +
+                        HttpUtility.HtmlEncode(FormatWorkflowDate(reader["PreBidMeetingUtc"])) +
+                        " · <strong>Bid submission:</strong> " +
+                        HttpUtility.HtmlEncode(bidSubmission) +
+                        " · <strong>Technical opening:</strong> " +
+                        HttpUtility.HtmlEncode(FormatWorkflowDate(reader["TechnicalBidOpeningScheduledUtc"])) +
+                        " · <strong>Financial opening:</strong> " +
+                        HttpUtility.HtmlEncode(FormatWorkflowDate(reader["FinancialBidOpeningScheduledUtc"])) +
+                        "<br /><strong>Tender Cell document verification:</strong> " +
+                        HttpUtility.HtmlEncode(cellStatus) +
+                        " · <strong>JE verification:</strong> " +
+                        HttpUtility.HtmlEncode(jeStatus + " — " + jeDetails) +
+                        "<br /><strong>Nivida Samiti decision:</strong> " +
+                        HttpUtility.HtmlEncode(chairmanDetails);
+                }
+            }
+        }
+
+        private static string FormatWorkflowDate(object value)
+        {
+            return value == null || value == DBNull.Value
+                ? "Not set"
+                : TenderLifecycleFiles.FormatIndiaDateTime(value) + " IST";
         }
 
         private void LoadRequiredBidDocumentTypes(SqlConnection connection)
@@ -1032,7 +1274,8 @@ namespace DepartmentModule.Pages
         protected void CompleteJeSecondLevelVerificationButton_Click(object sender, EventArgs e)
         {
             ProcessFinalizedStage("Final_JE_SecondLevelTenderDocumentVerification",
-                "tender.create.department", "Submitted", JeSecondLevelRemarksText.Text, null,
+                "tender.create.department", "Financial Bid Opening Approval Pending",
+                JeSecondLevelRemarksText.Text, null,
                 (connection, transaction, departmentId, previousStatus, newStatus) =>
                 {
                     EnsureTenderRequirementDocumentsAreValid(connection, transaction);
@@ -1214,11 +1457,33 @@ namespace DepartmentModule.Pages
 
         protected void RejectFinancialOpeningButton_Click(object sender, EventArgs e)
         {
+            if (String.IsNullOrWhiteSpace(FinancialOpeningRemarksText.Text))
+            {
+                ShowMessage("Enter mandatory remarks explaining why financial bid opening is rejected or returned.");
+                return;
+            }
             ProcessFinalizedStage("Final_Samiti_ApproveFinancialOpening", "financial.open.approve",
                 "Financial Bid Opening Rejected", FinancialOpeningRemarksText.Text, null,
                 (connection, transaction, departmentId, previousStatus, newStatus) =>
                     TenderFinalizedWorkflowService.RecordFinancialOpeningDecision(connection, transaction,
                         TenderId, departmentId, false, FinancialOpeningRemarksText.Text));
+        }
+
+        protected void ResubmitFinancialOpeningButton_Click(object sender, EventArgs e)
+        {
+            if (String.IsNullOrWhiteSpace(FinancialOpeningRejectionRemarksText.Text))
+            {
+                ShowMessage("Enter remarks describing the JE correction before resubmitting for approval.");
+                return;
+            }
+            ProcessFinalizedStage("Final_JE_ReviewFinancialOpeningRejection",
+                "financial.open.execute", "Financial Bid Opening Approval Pending",
+                FinancialOpeningRejectionRemarksText.Text, null,
+                (connection, transaction, departmentId, previousStatus, newStatus) =>
+                    new WorkflowTransitionMetadata
+                    {
+                        ActionName = "ResubmitFinancialOpeningForApproval"
+                    });
         }
 
         protected void SaveFinancialBidsButton_Click(object sender, EventArgs e)
@@ -1271,6 +1536,11 @@ namespace DepartmentModule.Pages
 
         protected void ReturnFinancialReviewButton_Click(object sender, EventArgs e)
         {
+            if (String.IsNullOrWhiteSpace(FinancialDecisionRemarksText.Text))
+            {
+                ShowMessage("Enter audit observations before returning the financial data to JE.");
+                return;
+            }
             ProcessFinancialReview("Returned", null);
         }
 

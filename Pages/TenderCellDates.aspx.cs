@@ -24,7 +24,8 @@ namespace DepartmentModule.Pages
 
         protected void Page_Load(object sender, EventArgs e)
         {
-            if (!HasAnyRole("Tender Cell") || !CurrentDepartmentId.HasValue)
+            if (!TenderFinalizedWorkflowService.IsTenderCell(CurrentRoleCode) ||
+                !HasPermission("tender.cell.verify"))
             {
                 Response.StatusCode = 403;
                 Response.TrySkipIisCustomErrors = true;
@@ -48,12 +49,25 @@ namespace DepartmentModule.Pages
                          s.PublicationStartUtc,s.CurrentClosingUtc,s.ModifiedAtUtc
                   FROM dbo.Tender t
                   LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                  WHERE t.IsDeleted=0 AND t.DepartmentId=@DepartmentId
+                  WHERE t.IsDeleted=0
+                    AND EXISTS
+                    (
+                        SELECT 1
+                        FROM dbo.TenderWorkflowAssignments a
+                        INNER JOIN dbo.WorkflowStages stage
+                          ON stage.StageId=a.StageId AND stage.WorkflowVersion=2 AND stage.IsActive=1
+                        WHERE a.TenderId=t.TenderId AND a.IsCurrent=1
+                          AND stage.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                          AND a.AssignedRoleId=@RoleId
+                          AND (a.AssignedUserId IS NULL OR a.AssignedUserId=@UserId)
+                          AND a.DepartmentId=t.DepartmentId
+                    )
                   ORDER BY CASE WHEN s.TenderId IS NULL THEN 0 ELSE 1 END,
                            t.CreatedDate DESC,t.TenderId DESC;", connection))
             using (SqlDataAdapter adapter = new SqlDataAdapter(command))
             {
-                ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, CurrentDepartmentId.Value);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                 DataTable data = new DataTable();
                 adapter.Fill(data);
                 data.Columns.Add("PublicationStartIst", typeof(string));
@@ -91,11 +105,24 @@ namespace DepartmentModule.Pages
                                   THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasBeenPublished
                       FROM dbo.Tender t
                       LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                      WHERE t.TenderId=@TenderId AND t.DepartmentId=@DepartmentId AND t.IsDeleted=0;",
+                      WHERE t.TenderId=@TenderId AND t.IsDeleted=0
+                        AND EXISTS
+                        (
+                            SELECT 1
+                            FROM dbo.TenderWorkflowAssignments a
+                            INNER JOIN dbo.WorkflowStages stage
+                              ON stage.StageId=a.StageId AND stage.WorkflowVersion=2 AND stage.IsActive=1
+                            WHERE a.TenderId=t.TenderId AND a.IsCurrent=1
+                              AND stage.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                              AND a.AssignedRoleId=@RoleId
+                              AND (a.AssignedUserId IS NULL OR a.AssignedUserId=@UserId)
+                              AND a.DepartmentId=t.DepartmentId
+                        );",
                     connection))
                 {
                     ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                    ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, CurrentDepartmentId.Value);
+                    ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                    ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                     using (SqlDataReader reader = command.ExecuteReader())
                     {
                         if (!reader.Read())
@@ -216,7 +243,7 @@ namespace DepartmentModule.Pages
                 {
                     TenderDateValues previous = ReadExistingValues(connection, transaction);
                     if (previous == null)
-                        throw new InvalidOperationException("This tender is unavailable in your department.");
+                        throw new InvalidOperationException("This tender is not currently assigned to Tender Cell for date management.");
                     if (previous.HasBeenPublished)
                         throw new InvalidOperationException("Published tender dates cannot be changed here. Use the existing extension workflow.");
 
@@ -279,11 +306,24 @@ namespace DepartmentModule.Pages
                   FROM dbo.Tender t WITH (UPDLOCK,HOLDLOCK)
                   LEFT JOIN dbo.TenderPublicationSchedule s WITH (UPDLOCK,HOLDLOCK)
                     ON s.TenderId=t.TenderId
-                  WHERE t.TenderId=@TenderId AND t.DepartmentId=@DepartmentId AND t.IsDeleted=0;",
+                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0
+                    AND EXISTS
+                    (
+                        SELECT 1
+                        FROM dbo.TenderWorkflowAssignments a WITH (UPDLOCK,HOLDLOCK)
+                        INNER JOIN dbo.WorkflowStages stage
+                          ON stage.StageId=a.StageId AND stage.WorkflowVersion=2 AND stage.IsActive=1
+                        WHERE a.TenderId=t.TenderId AND a.IsCurrent=1
+                          AND stage.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                          AND a.AssignedRoleId=@RoleId
+                          AND (a.AssignedUserId IS NULL OR a.AssignedUserId=@UserId)
+                          AND a.DepartmentId=t.DepartmentId
+                    );",
                 connection, transaction))
             {
                 ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, CurrentDepartmentId.Value);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                 using (SqlDataReader reader = command.ExecuteReader())
                 {
                     if (!reader.Read()) return null;
@@ -310,7 +350,7 @@ namespace DepartmentModule.Pages
             DateTime? technicalOpening, DateTime? financialOpening, DateTime? preBidMeeting)
         {
             using (SqlCommand command = new SqlCommand(
-                @"UPDATE dbo.Tender
+                @"UPDATE t
                   SET PublicationScheduledUtc=@PublicationScheduledUtc,
                       SubmissionStartDate=@SubmissionStartDate,SubmissionDeadline=@SubmissionDeadline,
                       TechnicalBidOpeningScheduledUtc=@TechnicalOpeningUtc,
@@ -318,8 +358,21 @@ namespace DepartmentModule.Pages
                       PreBidMeetingUtc=@PreBidMeetingUtc,
                       PreBidLocation=@PreBidLocation,PreBidDetails=@PreBidDetails,
                       ModifiedBy=@ModifiedBy,ModifiedDate=SYSUTCDATETIME()
-                  WHERE TenderId=@TenderId AND DepartmentId=@DepartmentId AND IsDeleted=0
-                    AND CurrentStatus<>N'Tender Published';", connection, transaction))
+                  FROM dbo.Tender t
+                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0
+                    AND t.CurrentStatus<>N'Tender Published'
+                    AND EXISTS
+                    (
+                        SELECT 1
+                        FROM dbo.TenderWorkflowAssignments a
+                        INNER JOIN dbo.WorkflowStages stage
+                          ON stage.StageId=a.StageId AND stage.WorkflowVersion=2 AND stage.IsActive=1
+                        WHERE a.TenderId=t.TenderId AND a.IsCurrent=1
+                          AND stage.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                          AND a.AssignedRoleId=@RoleId
+                          AND (a.AssignedUserId IS NULL OR a.AssignedUserId=@UserId)
+                          AND a.DepartmentId=t.DepartmentId
+                    );", connection, transaction))
             {
                 ModuleDb.AddParameter(command, "@PublicationScheduledUtc", SqlDbType.DateTime2, publication);
                 ModuleDb.AddParameter(command, "@SubmissionStartDate", SqlDbType.DateTime2, submissionStart);
@@ -333,7 +386,8 @@ namespace DepartmentModule.Pages
                     String.IsNullOrWhiteSpace(PreBidDetailsText.Text) ? (object)null : PreBidDetailsText.Text.Trim(), 2000);
                 ModuleDb.AddParameter(command, "@ModifiedBy", SqlDbType.Int, CurrentUserId);
                 ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, CurrentDepartmentId.Value);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                 if (command.ExecuteNonQuery() != 1)
                     throw new InvalidOperationException("The tender could not be updated. Refresh and retry.");
             }

@@ -889,7 +889,8 @@ namespace DepartmentModule.Pages
                                                   WHERE scopeUser.UserId=@UserId
                                                     AND scopeUser.DepartmentId=t.DepartmentId)))))
                                 OR
-                                (t.WorkflowVersion=2 AND @IsAdministrator=1 AND t.CurrentStatus=N'Draft'
+                                (t.WorkflowVersion=2 AND @IsAdministrator=1
+                                 AND @CanManageRequirementDocuments=1 AND t.CurrentStatus=N'Draft'
                                  AND @DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId
                                  AND EXISTS(SELECT 1 FROM dbo.TenderWorkflowAssignments a
                                             INNER JOIN dbo.WorkflowStages s ON s.StageId=a.StageId
@@ -900,6 +901,8 @@ namespace DepartmentModule.Pages
                         ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, documentId);
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, EditingTenderId);
                         ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
+                        ModuleDb.AddParameter(command, "@CanManageRequirementDocuments", SqlDbType.Bit,
+                            CanManageRequirementDocuments);
                         ModuleDb.AddParameter(command, "@IsDepartmentOfficer", SqlDbType.Bit, isDepartmentOfficer);
                         ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
@@ -1006,7 +1009,8 @@ namespace DepartmentModule.Pages
                                                   WHERE scopeUser.UserId=@UserId
                                                     AND scopeUser.DepartmentId=t.DepartmentId)))))
                                 OR
-                                (t.WorkflowVersion=2 AND @IsAdministrator=1 AND t.CurrentStatus=N'Draft'
+                                (t.WorkflowVersion=2 AND @IsAdministrator=1
+                                 AND @CanManageRequirementDocuments=1 AND t.CurrentStatus=N'Draft'
                                  AND @DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId
                                  AND EXISTS(SELECT 1 FROM dbo.TenderWorkflowAssignments a
                                             INNER JOIN dbo.WorkflowStages s ON s.StageId=a.StageId
@@ -1017,6 +1021,8 @@ namespace DepartmentModule.Pages
                         ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, documentId);
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, EditingTenderId);
                         ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
+                        ModuleDb.AddParameter(command, "@CanManageRequirementDocuments", SqlDbType.Bit,
+                            CanManageRequirementDocuments);
                         ModuleDb.AddParameter(command, "@IsDepartmentOfficer", SqlDbType.Bit, isDepartmentOfficer);
                         ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
@@ -1179,7 +1185,8 @@ namespace DepartmentModule.Pages
                                                   WHERE scopeUser.UserId=@UserId
                                                     AND scopeUser.DepartmentId=t.DepartmentId)))))
                                 OR
-                                (t.WorkflowVersion=2 AND @IsAdministrator=1 AND t.CurrentStatus=N'Draft'
+                                (t.WorkflowVersion=2 AND @IsAdministrator=1
+                                 AND @CanManageRequirementDocuments=1 AND t.CurrentStatus=N'Draft'
                                  AND @DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId
                                  AND EXISTS(SELECT 1 FROM dbo.TenderWorkflowAssignments a
                                             INNER JOIN dbo.WorkflowStages s ON s.StageId=a.StageId
@@ -1190,6 +1197,8 @@ namespace DepartmentModule.Pages
                         ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, documentId);
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, EditingTenderId);
                         ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
+                        ModuleDb.AddParameter(command, "@CanManageRequirementDocuments", SqlDbType.Bit,
+                            CanManageRequirementDocuments);
                         ModuleDb.AddParameter(command, "@IsDepartmentOfficer", SqlDbType.Bit, isDepartmentOfficer);
                         ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
@@ -2090,6 +2099,41 @@ namespace DepartmentModule.Pages
                                        nextSequence.ToString("D3", CultureInfo.InvariantCulture);
                     }
 
+                    int jeStageId;
+                    int jeRoleId;
+                    int cellStageId;
+                    int cellRoleId;
+                    string jePendingStatus;
+                    string cellPendingStatus;
+                    using (SqlCommand command = new SqlCommand(
+                        @"SELECT je.StageId AS JeStageId,je.ApproverRoleId AS JeRoleId,
+                                 je.StatusOnPending AS JePendingStatus,
+                                 cell.StageId AS CellStageId,cell.ApproverRoleId AS CellRoleId,
+                                 cell.StatusOnPending AS CellPendingStatus
+                          FROM dbo.WorkflowStages je
+                          INNER JOIN dbo.WorkflowStages cell
+                            ON cell.WorkflowVersion=2 AND cell.IsActive=1
+                           AND cell.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                          WHERE je.WorkflowVersion=2 AND je.IsActive=1
+                            AND je.StageName=N'Final_JE_SubmitTender';", connection, transaction))
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                            throw new InvalidOperationException("The initial JE and Tender Cell workflow stages are not configured.");
+                        jeStageId = Convert.ToInt32(reader["JeStageId"], CultureInfo.InvariantCulture);
+                        jeRoleId = Convert.ToInt32(reader["JeRoleId"], CultureInfo.InvariantCulture);
+                        jePendingStatus = Convert.ToString(reader["JePendingStatus"]);
+                        cellStageId = Convert.ToInt32(reader["CellStageId"], CultureInfo.InvariantCulture);
+                        cellRoleId = Convert.ToInt32(reader["CellRoleId"], CultureInfo.InvariantCulture);
+                        cellPendingStatus = Convert.ToString(reader["CellPendingStatus"]);
+                    }
+                    int currentStageId = submitToWorkflow ? cellStageId : jeStageId;
+                    int currentRoleId = submitToWorkflow ? cellRoleId : jeRoleId;
+                    string initialStatus = submitToWorkflow ? cellPendingStatus : jePendingStatus;
+                    string currentStageName = submitToWorkflow
+                        ? "Final_Cell_InitialTenderDocumentVerification"
+                        : "Final_JE_SubmitTender";
+
                     using (SqlCommand command = new SqlCommand(
                         @"INSERT INTO dbo.Tender
                             (TenderNumber,TrackingId,Title,Description,DepartmentId,EstimatedAmount,TenderType,TenderMethod,
@@ -2100,7 +2144,7 @@ namespace DepartmentModule.Pages
                           VALUES
                             (@TenderNumber,@TrackingId,@Title,@Description,@DepartmentId,@Amount,@TenderMethod,@TenderMethod,
                              @TenderCategory,@TenderCategoryId,@FinancialYear,
-                             N'Draft',@CreatedBy,2,@BudgetInformation,@SanctionNumber,
+                             @InitialStatus,@CreatedBy,2,@BudgetInformation,@SanctionNumber,
                              @SanctionAuthority,@SanctionDate,4,@WizardCompletedStepsMask);
                           SELECT CAST(SCOPE_IDENTITY() AS int);", connection, transaction))
                     {
@@ -2114,6 +2158,7 @@ namespace DepartmentModule.Pages
                         AddText(command, "@TenderCategory", SqlDbType.NVarChar, TenderCategorySelect.SelectedValue, 50);
                         ModuleDb.AddParameter(command, "@TenderCategoryId", SqlDbType.Int, categoryId);
                         AddText(command, "@FinancialYear", SqlDbType.NVarChar, FinancialYearSelect.SelectedValue, 9);
+                        AddText(command, "@InitialStatus", SqlDbType.NVarChar, initialStatus, 50);
                         ModuleDb.AddParameter(command, "@CreatedBy", SqlDbType.Int, CurrentUserId);
                         AddText(command, "@BudgetInformation", SqlDbType.NVarChar, BudgetInformationText.Text, 2000);
                         AddText(command, "@SanctionNumber", SqlDbType.NVarChar, TechnicalSanctionNumberText.Text, 100);
@@ -2132,23 +2177,10 @@ namespace DepartmentModule.Pages
                         boundaryStartLatitude, boundaryStartLongitude, boundaryEndLatitude, boundaryEndLongitude,
                         savedPaths, obsoletePaths);
                     SaveAdministrativeApprovals(connection, transaction, tenderId, savedPaths, obsoletePaths);
-                    RecordTenderRevision(connection, transaction, tenderId, "Draft created", "Initial tender draft.");
+                    RecordTenderRevision(connection, transaction, tenderId,
+                        submitToWorkflow ? "Tender submitted to Tender Cell" : "Draft created",
+                        submitToWorkflow ? "New tender submitted to Tender Cell." : "Initial tender draft.");
 
-                    int jeRoleId;
-                    int initialStageId;
-                    using (SqlCommand command = new SqlCommand(
-                        @"SELECT r.RoleId,s.StageId
-                          FROM dbo.Roles r
-                          CROSS JOIN dbo.WorkflowStages s
-                          WHERE r.RoleName=N'Junior Engineer (JE)' AND r.IsActive=1
-                            AND s.WorkflowVersion=2 AND s.StageName=N'Final_JE_SubmitTender';", connection, transaction))
-                    using (SqlDataReader reader = command.ExecuteReader())
-                    {
-                        if (!reader.Read())
-                            throw new InvalidOperationException("The initial finalized workflow stage is not configured.");
-                        jeRoleId = Convert.ToInt32(reader["RoleId"]);
-                        initialStageId = Convert.ToInt32(reader["StageId"]);
-                    }
                     using (SqlCommand command = new SqlCommand(
                         @"INSERT INTO dbo.TenderWorkflowAssignments
                             (TenderId,StageId,AssignedRoleId,AssignedUserId,DepartmentId,IsCurrent)
@@ -2156,24 +2188,29 @@ namespace DepartmentModule.Pages
                         connection, transaction))
                     {
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
-                        ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, initialStageId);
-                        ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, jeRoleId);
+                        ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, currentStageId);
+                        ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, currentRoleId);
                         ModuleDb.AddParameter(command, "@AssignedUserId", SqlDbType.Int,
-                            IsJeAdministrator ? (object)CurrentUserId : null);
+                            !submitToWorkflow && IsJeAdministrator ? (object)CurrentUserId : null);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, departmentId);
                         command.ExecuteNonQuery();
                     }
                     using (SqlCommand command = new SqlCommand(
                         @"INSERT INTO dbo.TenderWorkflowStageProgress
-                            (TenderId,StageId,StageStatus,StartedAtUtc,AssignedUserId)
+                            (TenderId,StageId,StageStatus,StartedAtUtc,CompletedAtUtc,AssignedUserId)
                           SELECT @TenderId,s.StageId,
-                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender' THEN N'In Progress'
+                                 CASE WHEN @SubmitToWorkflow=1 AND s.StageId=@JeStageId THEN N'Completed'
+                                      WHEN s.StageId=@CurrentStageId THEN N'In Progress'
                                       WHEN s.StageName=N'Final_Cell_CreateShortfall' THEN N'Conditional'
                                       ELSE N'Locked' END,
-                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender'
-                                      THEN assignment.AssignedAtUtc ELSE NULL END,
-                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender'
-                                      THEN assignment.AssignedUserId ELSE NULL END
+                                 CASE WHEN s.StageId=@CurrentStageId THEN assignment.AssignedAtUtc
+                                      WHEN @SubmitToWorkflow=1 AND s.StageId=@JeStageId THEN SYSUTCDATETIME()
+                                      ELSE NULL END,
+                                 CASE WHEN @SubmitToWorkflow=1 AND s.StageId=@JeStageId
+                                      THEN SYSUTCDATETIME() ELSE NULL END,
+                                 CASE WHEN s.StageId=@CurrentStageId THEN assignment.AssignedUserId
+                                      WHEN @SubmitToWorkflow=1 AND s.StageId=@JeStageId THEN @CreatedBy
+                                      ELSE NULL END
                           FROM dbo.WorkflowStages s
                           LEFT JOIN dbo.TenderWorkflowAssignments assignment
                             ON assignment.TenderId=@TenderId AND assignment.StageId=s.StageId
@@ -2181,6 +2218,10 @@ namespace DepartmentModule.Pages
                           WHERE s.WorkflowVersion=2 AND s.IsActive=1;", connection, transaction))
                     {
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                        ModuleDb.AddParameter(command, "@JeStageId", SqlDbType.Int, jeStageId);
+                        ModuleDb.AddParameter(command, "@CurrentStageId", SqlDbType.Int, currentStageId);
+                        ModuleDb.AddParameter(command, "@SubmitToWorkflow", SqlDbType.Bit, submitToWorkflow);
+                        ModuleDb.AddParameter(command, "@CreatedBy", SqlDbType.Int, CurrentUserId);
                         if (command.ExecuteNonQuery() == 0)
                             throw new InvalidOperationException("The tender workflow stages are not configured.");
                     }
@@ -2188,20 +2229,47 @@ namespace DepartmentModule.Pages
                         @"INSERT INTO dbo.TenderWorkflowHistory
                             (TenderId,WorkflowVersion,StageId,PreviousStatus,NewStatus,ActionName,
                              UserId,RoleId,DepartmentId,Remarks,PreviousStageName,NewStageName)
-                          VALUES(@TenderId,2,@StageId,NULL,N'Draft',N'Created',@UserId,@RoleId,@DepartmentId,
+                          VALUES(@TenderId,2,@StageId,NULL,@DraftStatus,N'Created',@UserId,@RoleId,@DepartmentId,
                                  @Remarks,NULL,N'Final_JE_SubmitTender');",
                         connection, transaction))
                     {
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
-                        ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, initialStageId);
+                        ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, jeStageId);
+                        AddText(command, "@DraftStatus", SqlDbType.NVarChar, jePendingStatus, 50);
                         ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                         ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, departmentId);
-                        AddText(command, "@Remarks", SqlDbType.NVarChar, "Draft tender created.", 2000);
+                        AddText(command, "@Remarks", SqlDbType.NVarChar,
+                            submitToWorkflow ? "Tender created by JE." : "Draft tender created.", 2000);
                         command.ExecuteNonQuery();
                     }
 
                     ModuleDb.AddAudit(connection, transaction, CurrentUserId, "Create", "Tender", tenderId, tenderNumber, Request.UserHostAddress);
+                    if (submitToWorkflow)
+                    {
+                        using (SqlCommand command = new SqlCommand(
+                            @"INSERT INTO dbo.TenderWorkflowHistory
+                                (TenderId,WorkflowVersion,StageId,PreviousStatus,NewStatus,ActionName,
+                                 UserId,RoleId,ActorRoleCode,DepartmentId,Remarks,PreviousStageName,NewStageName)
+                              VALUES(@TenderId,2,@StageId,@PreviousStatus,@NewStatus,
+                                     N'SubmittedToTenderCell',@UserId,@RoleId,@RoleCode,@DepartmentId,
+                                     N'JE submitted the tender to Tender Cell.',N'Final_JE_SubmitTender',@NextStageName);",
+                            connection, transaction))
+                        {
+                            ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                            ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, jeStageId);
+                            AddText(command, "@PreviousStatus", SqlDbType.NVarChar, jePendingStatus, 50);
+                            AddText(command, "@NewStatus", SqlDbType.NVarChar, initialStatus, 50);
+                            ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                            ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                            AddText(command, "@RoleCode", SqlDbType.NVarChar, CurrentRoleCode, 50);
+                            ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, departmentId);
+                            AddText(command, "@NextStageName", SqlDbType.NVarChar, currentStageName, 100);
+                            command.ExecuteNonQuery();
+                        }
+                        ModuleDb.AddAudit(connection, transaction, CurrentUserId,
+                            "SubmitToTenderCell", "Tender", tenderId, tenderNumber, Request.UserHostAddress);
+                    }
                     transaction.Commit();
                     DeleteSavedFiles(obsoletePaths);
                     string destination = submitToWorkflow
@@ -2775,6 +2843,9 @@ namespace DepartmentModule.Pages
                         }
                     }
 
+                    if (submitToWorkflow && String.Equals(currentStatus, "Draft", StringComparison.Ordinal))
+                        SubmitDraftToTenderCell(connection, transaction, EditingTenderId);
+
                     ModuleDb.AddAudit(connection, transaction, CurrentUserId,
                         currentStatus == "Budget Revision Required" ? "ReviseBudgetProposal" : "Update",
                         "Tender", EditingTenderId, null, Request.UserHostAddress);
@@ -2812,6 +2883,131 @@ namespace DepartmentModule.Pages
                 Trace.Warn("DepartmentModule", "Tender file storage access was denied.", ex);
                 ShowError("A document, GIS image, or approval file could not be stored because file storage is unavailable.");
             }
+        }
+
+        private void SubmitDraftToTenderCell(SqlConnection connection, SqlTransaction transaction,
+            int tenderId)
+        {
+            long currentAssignmentId;
+            int currentDepartmentId;
+            int jeStageId;
+            int cellStageId;
+            int cellRoleId;
+            string cellPendingStatus;
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT assignment.AssignmentId,assignment.DepartmentId,
+                         je.StageId AS JeStageId,cell.StageId AS CellStageId,
+                         cell.ApproverRoleId AS CellRoleId,cell.StatusOnPending AS CellPendingStatus
+                  FROM dbo.Tender t WITH (UPDLOCK,HOLDLOCK)
+                  INNER JOIN dbo.TenderWorkflowAssignments assignment WITH (UPDLOCK,HOLDLOCK)
+                    ON assignment.TenderId=t.TenderId AND assignment.IsCurrent=1
+                  INNER JOIN dbo.WorkflowStages je
+                    ON je.StageId=assignment.StageId AND je.WorkflowVersion=2
+                   AND je.StageName=N'Final_JE_SubmitTender'
+                  INNER JOIN dbo.WorkflowStages cell
+                    ON cell.WorkflowVersion=2 AND cell.IsActive=1
+                   AND cell.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                  WHERE t.TenderId=@TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0
+                    AND t.CurrentStatus=N'Draft'
+                    AND assignment.AssignedRoleId=@RoleId
+                    AND (assignment.AssignedUserId IS NULL OR assignment.AssignedUserId=@UserId)
+                    AND assignment.DepartmentId=t.DepartmentId;", connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    if (!reader.Read())
+                        throw new InvalidOperationException("This draft is no longer assigned to JE for submission.");
+                    currentAssignmentId = Convert.ToInt64(reader["AssignmentId"], CultureInfo.InvariantCulture);
+                    currentDepartmentId = Convert.ToInt32(reader["DepartmentId"], CultureInfo.InvariantCulture);
+                    jeStageId = Convert.ToInt32(reader["JeStageId"], CultureInfo.InvariantCulture);
+                    cellStageId = Convert.ToInt32(reader["CellStageId"], CultureInfo.InvariantCulture);
+                    cellRoleId = Convert.ToInt32(reader["CellRoleId"], CultureInfo.InvariantCulture);
+                    cellPendingStatus = Convert.ToString(reader["CellPendingStatus"]);
+                }
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"UPDATE dbo.Tender
+                  SET CurrentStatus=@NewStatus,ModifiedBy=@UserId,ModifiedDate=SYSUTCDATETIME()
+                  WHERE TenderId=@TenderId AND WorkflowVersion=2 AND CurrentStatus=N'Draft' AND IsDeleted=0;",
+                connection, transaction))
+            {
+                AddText(command, "@NewStatus", SqlDbType.NVarChar, cellPendingStatus, 50);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                if (command.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException("The draft changed before it could be submitted to Tender Cell.");
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"UPDATE dbo.TenderWorkflowAssignments
+                  SET IsCurrent=0,CompletedAtUtc=SYSUTCDATETIME()
+                  WHERE AssignmentId=@AssignmentId AND IsCurrent=1;", connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@AssignmentId", SqlDbType.BigInt, currentAssignmentId);
+                if (command.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException("The JE workflow assignment changed before submission.");
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"INSERT INTO dbo.TenderWorkflowAssignments
+                    (TenderId,StageId,AssignedRoleId,AssignedUserId,DepartmentId,IsCurrent)
+                  VALUES(@TenderId,@StageId,@RoleId,NULL,@DepartmentId,1);",
+                connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, cellStageId);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, cellRoleId);
+                ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, currentDepartmentId);
+                command.ExecuteNonQuery();
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"UPDATE dbo.TenderWorkflowStageProgress
+                  SET StageStatus=N'Completed',CompletedAtUtc=SYSUTCDATETIME(),
+                      AssignedUserId=@UserId,Remarks=N'JE submitted the tender to Tender Cell.',
+                      UpdatedAtUtc=SYSUTCDATETIME()
+                  WHERE TenderId=@TenderId AND StageId=@JeStageId;
+                  IF @@ROWCOUNT<>1 THROW 51222, 'The JE workflow progress is not initialized.', 1;
+                  UPDATE dbo.TenderWorkflowStageProgress
+                  SET StageStatus=N'In Progress',StartedAtUtc=SYSUTCDATETIME(),
+                      CompletedAtUtc=NULL,AssignedUserId=NULL,UpdatedAtUtc=SYSUTCDATETIME()
+                  WHERE TenderId=@TenderId AND StageId=@CellStageId;
+                  IF @@ROWCOUNT<>1 THROW 51223, 'The Tender Cell workflow progress is not initialized.', 1;",
+                connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@JeStageId", SqlDbType.Int, jeStageId);
+                ModuleDb.AddParameter(command, "@CellStageId", SqlDbType.Int, cellStageId);
+                command.ExecuteNonQuery();
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"INSERT INTO dbo.TenderWorkflowHistory
+                    (TenderId,WorkflowVersion,StageId,PreviousStatus,NewStatus,ActionName,
+                     UserId,RoleId,ActorRoleCode,DepartmentId,Remarks,PreviousStageName,NewStageName)
+                  VALUES(@TenderId,2,@StageId,N'Draft',@NewStatus,N'SubmittedToTenderCell',
+                         @UserId,@RoleId,@RoleCode,@DepartmentId,
+                         N'JE submitted the tender to Tender Cell.',
+                         N'Final_JE_SubmitTender',N'Final_Cell_InitialTenderDocumentVerification');",
+                connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, jeStageId);
+                AddText(command, "@NewStatus", SqlDbType.NVarChar, cellPendingStatus, 50);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                AddText(command, "@RoleCode", SqlDbType.NVarChar, CurrentRoleCode, 50);
+                ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, currentDepartmentId);
+                command.ExecuteNonQuery();
+            }
+
+            ModuleDb.AddAudit(connection, transaction, CurrentUserId,
+                "SubmitToTenderCell", "Tender", tenderId, null, Request.UserHostAddress);
         }
 
         private bool DeleteSavedFiles(List<string> paths)

@@ -26,7 +26,7 @@
         <div class="table-wrap" data-list-search-host="TenderListControls">
             <asp:GridView ID="TenderGrid" runat="server" AutoGenerateColumns="false" AllowPaging="true" AllowCustomPaging="true" AllowSorting="true"
                 CssClass="compact-grid tenders-grid"
-                PageSize="25" GridLines="None" EmptyDataText="No tenders match your filters."
+                PageSize="10" GridLines="None" EmptyDataText="No tenders match your filters."
                 OnPageIndexChanging="TenderGrid_PageIndexChanging" OnSorting="TenderGrid_Sorting">
                 <Columns>
                     <asp:TemplateField HeaderText="Sr. No.">

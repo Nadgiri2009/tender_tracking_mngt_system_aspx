@@ -38,7 +38,6 @@
             <a href="#GisLocationPanel" class="tender-workspace-link">
                 <span>GIS Map</span><strong><asp:Literal ID="GisWorkspaceStatus" runat="server" /></strong>
             </a>
-            <asp:HyperLink ID="ImportantDatesLink" runat="server" CssClass="tender-workspace-link" Visible="false" />
             <asp:HyperLink ID="WorkflowOverviewLink" runat="server" CssClass="tender-workspace-link" />
         </asp:Panel>
         <div class="tender-workspace-content">
@@ -79,32 +78,34 @@
                 <ItemTemplate>
                     <li class='workflow-step <%# Eval("StatusClass") %>'>
                         <span class="workflow-step-number"><%#: Eval("StageNumber") %></span>
-                        <div class="workflow-step-content">
-                            <div class="workflow-step-heading">
-                                <div>
-                                    <h3><%#: Eval("ResponsibleRole") %> — <%#: Eval("StageTitle") %></h3>
-                                    <asp:Panel runat="server" CssClass="workflow-assignee"
-                                        Visible='<%# !String.Equals(Convert.ToString(Eval("AssignedOfficer")), "—", StringComparison.Ordinal) %>'>
-                                        <p>Assigned officer: <%#: Eval("AssignedOfficer") %></p>
-                                    </asp:Panel>
-                                </div>
-                                <span class="workflow-status"><%#: Eval("Status") %></span>
+                        <details class="workflow-step-details">
+                            <summary class="workflow-step-content">
+                                <span class="workflow-step-heading">
+                                    <span>
+                                        <strong><%#: Eval("StageTitle") %></strong>
+                                        <span class="workflow-assignee"><%#: Eval("ResponsibleRole") %></span>
+                                    </span>
+                                    <span class="workflow-status"><%#: Eval("Status") %></span>
+                                </span>
+                                <span class="workflow-step-meta">
+                                    <span><strong>Officer:</strong> <%#: Eval("AssignedOfficer") %></span>
+                                    <span><strong>Started:</strong> <%#: Eval("SubmissionDate") %></span>
+                                    <span><strong>Completed:</strong> <%#: Eval("ApprovalDate") %></span>
+                                </span>
+                            </summary>
+                            <div class="workflow-step-expanded">
+                                <p class="workflow-activity-summary"><%#: Eval("ActivitySummary") %></p>
+                                <asp:Panel runat="server" CssClass="workflow-remarks"
+                                    Visible='<%# !String.Equals(Convert.ToString(Eval("Remarks")), "—", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(Convert.ToString(Eval("Remarks"))) %>'>
+                                    <p><strong>Remarks:</strong> <%#: Eval("Remarks") %></p>
+                                </asp:Panel>
+                                <details class="workflow-history"
+                                    runat="server" visible='<%# !String.IsNullOrWhiteSpace(Convert.ToString(Eval("ActionHistory")) ) %>'>
+                                    <summary>Activity and action history</summary>
+                                    <pre><%#: Eval("ActionHistory") %></pre>
+                                </details>
                             </div>
-                            <asp:Panel runat="server" CssClass="workflow-step-meta"
-                                Visible='<%# !String.Equals(Convert.ToString(Eval("SubmissionDate")), "—", StringComparison.Ordinal) || !String.Equals(Convert.ToString(Eval("ApprovalDate")), "—", StringComparison.Ordinal) %>'>
-                                <span><strong>Started:</strong> <%#: Eval("SubmissionDate") %></span>
-                                <span><strong>Completed:</strong> <%#: Eval("ApprovalDate") %></span>
-                            </asp:Panel>
-                            <asp:Panel runat="server" CssClass="workflow-remarks"
-                                Visible='<%# !String.Equals(Convert.ToString(Eval("Remarks")), "—", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(Convert.ToString(Eval("Remarks"))) %>'>
-                                <p><strong>Remarks:</strong> <%#: Eval("Remarks") %></p>
-                            </asp:Panel>
-                            <details class="workflow-history"
-                                runat="server" visible='<%# !String.IsNullOrWhiteSpace(Convert.ToString(Eval("ActionHistory"))) %>'>
-                                <summary>Action history</summary>
-                                <pre><%#: Eval("ActionHistory") %></pre>
-                            </details>
-                        </div>
+                        </details>
                     </li>
                 </ItemTemplate>
             </asp:Repeater>

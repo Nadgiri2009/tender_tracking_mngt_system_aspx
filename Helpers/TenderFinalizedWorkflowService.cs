@@ -2696,6 +2696,16 @@ namespace DepartmentModule.Helpers
             {
                 nextStageName = "Final_Cell_InitialTenderDocumentVerification";
             }
+            else if (current.StageName == "Final_Samiti_ApproveFinancialOpening" &&
+                String.Equals(newStatus, current.StatusOnReject, StringComparison.Ordinal))
+            {
+                nextStageName = "Final_JE_ReviewFinancialOpeningRejection";
+            }
+            else if (current.StageName == "Final_JE_ReviewFinancialOpeningRejection" &&
+                String.Equals(newStatus, current.StatusOnApprove, StringComparison.Ordinal))
+            {
+                nextStageName = "Final_Samiti_ApproveFinancialOpening";
+            }
             else if (String.Equals(newStatus, "Tender Cell Verification Pending", StringComparison.Ordinal) &&
                 current.StageName == "Final_Cell_ResumeVerification")
             {

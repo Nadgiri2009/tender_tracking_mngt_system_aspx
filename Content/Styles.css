@@ -206,6 +206,7 @@ h3 { margin: .3rem 0; color: var(--plum); font-size: 1rem; }
 
 .muted, .help { color: var(--muted); }
 .help { font-size: .85rem; }
+.workflow-processed-applications { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--border); }
 
 .card {
     margin: 0 0 1rem;
@@ -1178,17 +1179,13 @@ tr:hover td { background: #fdfafd; }
 }
 .workflow-timeline {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(205px, 220px);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     align-items: stretch;
     gap: .65rem;
     margin: 0;
-    padding: .1rem .1rem .55rem;
-    overflow-x: auto;
+    padding: .1rem;
+    overflow: visible;
     list-style: none;
-    overscroll-behavior-inline: contain;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
 }
 .workflow-step {
     position: relative;
@@ -1198,7 +1195,6 @@ tr:hover td { background: #fdfafd; }
     grid-template-rows: 1.8rem minmax(0, 1fr);
     gap: .4rem;
     padding: 0 0 .1rem;
-    scroll-snap-align: start;
 }
 .workflow-step:not(:last-child)::before {
     position: absolute;
@@ -1227,20 +1223,32 @@ tr:hover td { background: #fdfafd; }
 }
 .workflow-step-content {
     min-width: 0;
-    height: 100%;
     padding: .6rem .7rem;
     border: 1px solid #e8e3eb;
     border-radius: 10px;
     background: #fff;
-    scroll-snap-align: start;
+    cursor: pointer;
+    list-style: none;
+}
+.workflow-step-content::-webkit-details-marker { display: none; }
+.workflow-step-details {
+    min-width: 0;
+    height: 100%;
+    border-radius: 10px;
+    background: #fff;
+}
+.workflow-step-details[open] .workflow-step-content {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
 }
 .workflow-step-heading {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
     gap: .3rem;
 }
-.workflow-step-heading h3 { margin: 0; font-size: .84rem; line-height: 1.3; }
+.workflow-step-heading > span:first-child { display: grid; gap: .28rem; min-width: 0; }
+.workflow-step-heading strong { font-size: .84rem; line-height: 1.3; }
 .workflow-assignee,
 .workflow-remarks { margin-top: .3rem; color: var(--muted); font-size: .73rem; line-height: 1.4; }
 .workflow-assignee p,
@@ -1317,12 +1325,25 @@ tr:hover td { background: #fdfafd; }
 .submission-readiness-action { color: var(--purple); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .submission-readiness-action:hover { text-decoration: underline; }
 .workflow-step-meta {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
     gap: .2rem .6rem;
     margin-top: .4rem;
     color: var(--muted);
     font-size: .68rem;
+}
+.workflow-step-expanded {
+    padding: .6rem .7rem;
+    border: 1px solid #e8e3eb;
+    border-top: 0;
+    border-radius: 0 0 10px 10px;
+    background: #fff;
+}
+.workflow-activity-summary {
+    margin: 0;
+    color: var(--muted);
+    font-size: .72rem;
+    line-height: 1.45;
+    white-space: pre-line;
 }
 .workflow-history { margin-top: .4rem; color: var(--purple); font-size: .72rem; }
 .workflow-history summary { cursor: pointer; font-weight: 700; }
@@ -1346,7 +1367,11 @@ tr:hover td { background: #fdfafd; }
 .workflow-step.current .workflow-step-number { border-color: #2672bd; background: #eaf3ff; color: #15539a; }
 .workflow-step.current .workflow-status { background: #e3f0ff; color: #15539a; }
 .workflow-step.current:not(:last-child)::before { background: linear-gradient(90deg, #2672bd, #ded9e3); }
-.workflow-step.upcoming .workflow-step-content { background: #fbfafc; }
+.workflow-step.pending .workflow-step-content { border-color: #e5c27b; background: #fff8e8; }
+.workflow-step.pending .workflow-status { background: #fff0d6; color: #805500; }
+.workflow-step.locked .workflow-step-content,
+.workflow-step.locked .workflow-step-expanded { background: #fbfafc; }
+.workflow-step.locked .workflow-status { background: #f0eef2; color: #625c69; }
 .workflow-step.returned .workflow-step-number,
 .workflow-step.returned .workflow-status { border-color: #b3261e; background: #fff0ef; color: #9c201a; }
 .workflow-step.shortfall .workflow-step-content { border-color: #e5a84c; background: #fff9ee; }
@@ -1405,16 +1430,22 @@ tr:hover td { background: #fdfafd; }
 }
 @media (max-width: 900px) {
     .tender-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .workflow-timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .workflow-step:nth-child(3n)::before { display: none; }
 }
 @media (max-width: 600px) {
     .workflow-tracker-heading { align-items: flex-start; flex-direction: column; }
     .workflow-current-stage { border-radius: 10px; text-align: left; }
     .workflow-step-content { padding: .6rem; }
-    .workflow-timeline { grid-auto-columns: minmax(205px, 245px); }
+    .workflow-timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workflow-step:nth-child(3n)::before { display: block; }
+    .workflow-step:nth-child(2n)::before { display: none; }
     .department-tender-card-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tender-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 380px) {
+    .workflow-timeline { grid-template-columns: 1fr; }
+    .workflow-step::before { display: none !important; }
     .tender-detail-grid { grid-template-columns: 1fr; }
 }
 

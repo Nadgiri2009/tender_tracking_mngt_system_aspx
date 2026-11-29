@@ -9,7 +9,7 @@ namespace DepartmentModule.Pages
 {
     public partial class Tenders : ModulePage
     {
-        private const int PageSize = 25;
+        private const int PageSize = 10;
 
         protected HyperLink NewTenderLink;
         protected Literal Message;
@@ -148,10 +148,7 @@ namespace DepartmentModule.Pages
                  String.Equals(CurrentRoleCode, "DEPARTMENT_OFFICER", StringComparison.OrdinalIgnoreCase));
             string ownerFilter = isDepartmentOfficer ? " AND t.CreatedBy=@CurrentUserId" : String.Empty;
             string workflowScope = String.Empty;
-            if (!HasPermission("system.admin") && HasPermission("tender.read.department"))
-                workflowScope = " AND @AuthorizedDepartmentId IS NOT NULL AND t.DepartmentId=@AuthorizedDepartmentId";
-            else if (!HasPermission("system.admin") &&
-                HasAnyRole("Nivida Kaksh (Tender Cell)", "Nivida Samiti Adhyaksha", "Chief Auditor"))
+            if (UsesRoleScopedWorkflowVisibility())
                 workflowScope = @" AND t.WorkflowVersion=2 AND
                                    (EXISTS
                                     (SELECT 1 FROM dbo.TenderWorkflowAssignments scopeAssignment
@@ -164,6 +161,8 @@ namespace DepartmentModule.Pages
                                        AND priorAction.WorkflowVersion=2
                                        AND priorAction.RoleId=@WorkflowRoleId
                                        AND priorAction.UserId=@WorkflowUserId))";
+            else if (!HasPermission("system.admin") && HasPermission("tender.read.department"))
+                workflowScope = " AND @AuthorizedDepartmentId IS NOT NULL AND t.DepartmentId=@AuthorizedDepartmentId";
             string statusBucket = TenderStatusBuckets.Predicate(StatusFilter.SelectedValue);
             object createdFrom;
             object createdTo;
@@ -401,15 +400,20 @@ namespace DepartmentModule.Pages
 
         private void AddWorkflowScopeParameters(SqlCommand command)
         {
-            if (!HasPermission("system.admin") && HasPermission("tender.read.department"))
-                ModuleDb.AddParameter(command, "@AuthorizedDepartmentId", SqlDbType.Int,
-                    CurrentDepartmentId.HasValue ? (object)CurrentDepartmentId.Value : null);
-            else if (!HasPermission("system.admin") &&
-                HasAnyRole("Nivida Kaksh (Tender Cell)", "Nivida Samiti Adhyaksha", "Chief Auditor"))
+            if (UsesRoleScopedWorkflowVisibility())
             {
                 ModuleDb.AddParameter(command, "@WorkflowRoleId", SqlDbType.Int, CurrentRoleId);
                 ModuleDb.AddParameter(command, "@WorkflowUserId", SqlDbType.Int, CurrentUserId);
             }
+            else if (!HasPermission("system.admin") && HasPermission("tender.read.department"))
+                ModuleDb.AddParameter(command, "@AuthorizedDepartmentId", SqlDbType.Int,
+                    CurrentDepartmentId.HasValue ? (object)CurrentDepartmentId.Value : null);
+        }
+
+        private bool UsesRoleScopedWorkflowVisibility()
+        {
+            return !HasPermission("system.admin") &&
+                HasAnyRole("Nivida Kaksh (Tender Cell)", "Nivida Samiti Adhyaksha", "Chief Auditor");
         }
 
         protected void FilterButton_Click(object sender, EventArgs e)

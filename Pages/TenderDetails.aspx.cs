@@ -70,7 +70,7 @@ namespace DepartmentModule.Pages
         protected Literal DocumentFormTitle;
         protected LinkButton ShowDocumentFormButton, CancelDocumentFormButton;
         protected HyperLink BidsLink, WorkLink, EditTenderLink, ApplyTenderLink, FinalWorkflowLink,
-            BackToTendersLink, GisImageLink, PendingTaskLink, WorkflowOverviewLink, ImportantDatesLink;
+            BackToTendersLink, GisImageLink, PendingTaskLink, WorkflowOverviewLink;
         protected HyperLink ScopeOfWorkAttachmentViewLink, ScopeOfWorkAttachmentDownloadLink,
             TechnicalRequirementsAttachmentViewLink, TechnicalRequirementsAttachmentDownloadLink,
             FinancialRequirementsAttachmentViewLink, FinancialRequirementsAttachmentDownloadLink;
@@ -674,7 +674,6 @@ namespace DepartmentModule.Pages
         private void BindPendingWorkflowTask(SqlConnection connection)
         {
             PendingTaskPanel.Visible = false;
-            ImportantDatesLink.Visible = false;
             if (!TenderWorkspaceNav.Visible || !IsAuthorizedTender)
                 return;
 
@@ -737,14 +736,6 @@ namespace DepartmentModule.Pages
                     PendingTaskLink.Text = label;
                     PendingTaskLink.NavigateUrl = ResolveUrl(url);
                     PendingTaskPanel.Visible = true;
-                    if (String.Equals(stageName, "Final_Cell_InitialTenderDocumentVerification", StringComparison.Ordinal) &&
-                        HasPermission("tender.cell.verify"))
-                    {
-                        ImportantDatesLink.Text = "Important dates";
-                        ImportantDatesLink.NavigateUrl = ResolveUrl("~/Pages/TenderCellDates.aspx?id=" +
-                            TenderId.ToString(CultureInfo.InvariantCulture));
-                        ImportantDatesLink.Visible = true;
-                    }
                 }
             }
         }
@@ -1083,8 +1074,17 @@ namespace DepartmentModule.Pages
             timeline.Columns.Add("SubmissionDate", typeof(string));
             timeline.Columns.Add("ApprovalDate", typeof(string));
             timeline.Columns.Add("Remarks", typeof(string));
+            timeline.Columns.Add("ActivitySummary", typeof(string));
             timeline.Columns.Add("ActionHistory", typeof(string));
+            timeline.Columns.Add("HasReturned", typeof(bool));
             timeline.Columns.Add("IsCurrent", typeof(bool));
+
+            for (int cardNumber = 1; cardNumber <= 6; cardNumber++)
+            {
+                timeline.Rows.Add(cardNumber, GetWorkflowCardTitle(cardNumber),
+                    GetWorkflowCardRole(cardNumber), "—", "Locked", "locked",
+                    "—", "—", "—", String.Empty, String.Empty, false, false);
+            }
 
             int currentStageId = 0;
             using (SqlCommand command = new SqlCommand(
@@ -1097,14 +1097,67 @@ namespace DepartmentModule.Pages
                     currentStageId = Convert.ToInt32(value, CultureInfo.InvariantCulture);
             }
 
+            int currentCardNumber = 0;
+            DateTime?[] startedAtByCard = new DateTime?[6];
+            DateTime?[] completedAtByCard = new DateTime?[6];
             for (int index = 0; index < stages.Rows.Count; index++)
             {
                 DataRow stage = stages.Rows[index];
                 int stageId = Convert.ToInt32(stage["StageId"], CultureInfo.InvariantCulture);
+                int cardNumber = GetWorkflowCardNumber(Convert.ToString(stage["StageName"]));
+                if (cardNumber < 1 || cardNumber > 6)
+                    continue;
+
+                DataRow card = timeline.Rows[cardNumber - 1];
                 string stageStatus = Convert.ToString(stage["StageStatus"]);
                 bool isCurrent = stageId == currentStageId;
-                string statusClass = GetWorkflowStageStatusClass(stageStatus, isCurrent);
-                string actionHistory = String.Empty;
+                if (isCurrent)
+                    currentCardNumber = cardNumber;
+
+                string activitySummary = Convert.ToString(card["ActivitySummary"]);
+                string activity = GetWorkflowStageTitle(Convert.ToString(stage["StageName"])) +
+                    ": " + GetWorkflowStageStatusTitle(stageStatus);
+                card["ActivitySummary"] = activitySummary.Length == 0
+                    ? activity : activitySummary + Environment.NewLine + activity;
+
+                if (stage["StartedAtUtc"] != DBNull.Value)
+                {
+                    DateTime startedAt = Convert.ToDateTime(stage["StartedAtUtc"], CultureInfo.InvariantCulture);
+                    DateTime? previousStart = startedAtByCard[cardNumber - 1];
+                    if (!previousStart.HasValue || startedAt < previousStart.Value)
+                        startedAtByCard[cardNumber - 1] = startedAt;
+                }
+                if (stage["CompletedAtUtc"] != DBNull.Value)
+                {
+                    DateTime completedAt = Convert.ToDateTime(stage["CompletedAtUtc"], CultureInfo.InvariantCulture);
+                    DateTime? previousCompletion = completedAtByCard[cardNumber - 1];
+                    if (!previousCompletion.HasValue || completedAt > previousCompletion.Value)
+                        completedAtByCard[cardNumber - 1] = completedAt;
+                }
+
+                string assignedOfficer = stage["AssignedOfficer"] == DBNull.Value ||
+                    String.IsNullOrWhiteSpace(Convert.ToString(stage["AssignedOfficer"]))
+                    ? "—" : Convert.ToString(stage["AssignedOfficer"]);
+                if (isCurrent || String.Equals(Convert.ToString(card["AssignedOfficer"]), "—", StringComparison.Ordinal))
+                    card["AssignedOfficer"] = assignedOfficer;
+
+                string stageRemarks = stage["Remarks"] == DBNull.Value
+                    ? String.Empty : Convert.ToString(stage["Remarks"]).Trim();
+                if (stageRemarks.Length > 0)
+                {
+                    string remarks = Convert.ToString(card["Remarks"]);
+                    string line = GetWorkflowStageTitle(Convert.ToString(stage["StageName"])) +
+                        ": " + stageRemarks;
+                    card["Remarks"] = remarks == "—"
+                        ? line : remarks + Environment.NewLine + line;
+                }
+                if (isCurrent)
+                    card["IsCurrent"] = true;
+                if (String.Equals(stageStatus, "Returned", StringComparison.Ordinal) ||
+                    String.Equals(stageStatus, "Rejected", StringComparison.Ordinal))
+                    card["HasReturned"] = true;
+
+                string actionHistory = Convert.ToString(card["ActionHistory"]);
 
                 foreach (DataRow entry in history.Rows)
                 {
@@ -1122,46 +1175,140 @@ namespace DepartmentModule.Pages
                         line += ": " + Convert.ToString(entry["Remarks"]);
                     actionHistory += (actionHistory.Length == 0 ? String.Empty : Environment.NewLine) + line;
                 }
-
-                string started = stage["StartedAtUtc"] == DBNull.Value
-                    ? "—"
-                    : Convert.ToDateTime(stage["StartedAtUtc"], CultureInfo.InvariantCulture)
-                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
-                string completed = stage["CompletedAtUtc"] == DBNull.Value
-                    ? "—"
-                    : Convert.ToDateTime(stage["CompletedAtUtc"], CultureInfo.InvariantCulture)
-                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
-                string assignedOfficer = stage["AssignedOfficer"] == DBNull.Value ||
-                    String.IsNullOrWhiteSpace(Convert.ToString(stage["AssignedOfficer"]))
-                    ? "—" : Convert.ToString(stage["AssignedOfficer"]);
-                string remarks = stage["Remarks"] == DBNull.Value ||
-                    String.IsNullOrWhiteSpace(Convert.ToString(stage["Remarks"]))
-                    ? "—" : Convert.ToString(stage["Remarks"]);
-
-                timeline.Rows.Add(index + 1,
-                    GetWorkflowStageTitle(Convert.ToString(stage["StageName"])),
-                    GetWorkflowRoleTitle(Convert.ToString(stage["RoleCode"])),
-                    assignedOfficer,
-                    GetWorkflowStageStatusTitle(stageStatus),
-                    statusClass, started, completed, remarks, actionHistory, isCurrent);
+                card["ActionHistory"] = actionHistory;
             }
 
-            string currentStageTitle = "—";
-            foreach (DataRow stage in stages.Rows)
+            for (int cardIndex = 0; cardIndex < timeline.Rows.Count; cardIndex++)
             {
-                if (Convert.ToInt32(stage["StageId"], CultureInfo.InvariantCulture) == currentStageId)
+                DataRow card = timeline.Rows[cardIndex];
+                int cardNumber = Convert.ToInt32(card["StageNumber"], CultureInfo.InvariantCulture);
+                bool isCurrent = Convert.ToBoolean(card["IsCurrent"], CultureInfo.InvariantCulture);
+                string status;
+                string statusClass;
+                if (String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase))
                 {
-                    currentStageTitle = GetWorkflowRoleTitle(Convert.ToString(stage["RoleCode"])) +
-                        " — " + GetWorkflowStageTitle(Convert.ToString(stage["StageName"]));
-                    break;
+                    status = "Completed";
+                    statusClass = "completed";
                 }
+                else if (isCurrent)
+                {
+                    status = "Current";
+                    statusClass = "current";
+                }
+                else if (Convert.ToBoolean(card["HasReturned"], CultureInfo.InvariantCulture))
+                {
+                    status = "Returned";
+                    statusClass = "returned";
+                }
+                else if (currentCardNumber > 0 && cardNumber < currentCardNumber)
+                {
+                    status = "Completed";
+                    statusClass = "completed";
+                }
+                else if (currentCardNumber > 0 && cardNumber == currentCardNumber + 1)
+                {
+                    status = "Pending";
+                    statusClass = "pending";
+                }
+                else
+                {
+                    status = "Locked";
+                    statusClass = "locked";
+                }
+                card["Status"] = status;
+                card["StatusClass"] = statusClass;
+                card["SubmissionDate"] = startedAtByCard[cardIndex].HasValue
+                    ? startedAtByCard[cardIndex].Value.ToString(
+                        "dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture)
+                    : "—";
+                card["ApprovalDate"] = completedAtByCard[cardIndex].HasValue
+                    ? completedAtByCard[cardIndex].Value.ToString(
+                        "dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture)
+                    : "—";
             }
+
+            string currentStageTitle = currentCardNumber > 0
+                ? GetWorkflowCardRole(currentCardNumber) + " — " + GetWorkflowCardTitle(currentCardNumber)
+                : "—";
             TrackerCurrentStage.Text = HttpUtility.HtmlEncode(
                 String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase)
                     ? "TENDER PROCESS COMPLETED"
                     : "CURRENT STAGE: " + currentStageTitle);
             WorkflowTimeline.DataSource = timeline;
             WorkflowTimeline.DataBind();
+        }
+
+        private static int GetWorkflowCardNumber(string stageName)
+        {
+            switch (stageName)
+            {
+                case "Final_JE_SubmitTender":
+                    return 1;
+                case "Final_Cell_InitialTenderDocumentVerification":
+                case "Final_Cell_CompleteSecondaryVerification":
+                case "Final_Cell_CreateShortfall":
+                case "Final_JE_ApproveShortfall":
+                case "Final_Contractor_SubmitShortfall":
+                case "Final_Cell_ClearShortfall":
+                case "Final_Cell_ResumeVerification":
+                    return 2;
+                case "Final_JE_SecondLevelTenderDocumentVerification":
+                case "Final_JE_PublishTender":
+                case "Final_JE_OpenTechnicalBids":
+                case "Final_JE_CompletePrimaryVerification":
+                case "Final_JE_ForwardToTenderCell":
+                case "Final_JE_CorrectTenderDocuments":
+                    return 3;
+                case "Final_Samiti_ApproveFinancialOpening":
+                case "Final_Cell_ReverifyRejectedOpening":
+                case "Final_JE_ReviewFinancialOpeningRejection":
+                    return 4;
+                case "Final_JE_OpenFinancialBids":
+                    return 5;
+                case "Final_Auditor_ApproveFinancialBids":
+                case "Final_JE_ResubmitFinancialApproval":
+                case "Final_JE_StartWorkOrder":
+                case "Final_JE_GenerateWorkOrder":
+                case "Final_JE_StartAgreement":
+                case "Final_JE_GenerateAgreement":
+                case "Final_JE_CompleteTender":
+                    return 6;
+                default:
+                    return 0;
+            }
+        }
+
+        private static string GetWorkflowCardTitle(int cardNumber)
+        {
+            switch (cardNumber)
+            {
+                case 1: return "Tender Creation";
+                case 2: return "Document Upload, Verification & Publication Details";
+                case 3: return "Document Reverification";
+                case 4: return "Financial Bid Opening Approval";
+                case 5: return "Financial Data Entry";
+                case 6: return "Chief Audit Approval & Final Processing";
+                default: return String.Empty;
+            }
+        }
+
+        private static string GetWorkflowCardRole(int cardNumber)
+        {
+            switch (cardNumber)
+            {
+                case 1:
+                case 3:
+                case 5:
+                    return "JE";
+                case 2:
+                    return "Tender Cell";
+                case 4:
+                    return "Nivida Samiti Adhyaksha";
+                case 6:
+                    return "Chief Audit / JE";
+                default:
+                    return String.Empty;
+            }
         }
 
         private static string GetWorkflowStageTitle(string stageName)
@@ -1171,6 +1318,7 @@ namespace DepartmentModule.Pages
                 case "Final_JE_SubmitTender": return "Tender creation and submission";
                 case "Final_Cell_InitialTenderDocumentVerification": return "Document upload and Tender Cell verification";
                 case "Final_JE_SecondLevelTenderDocumentVerification": return "JE second-level document verification";
+                case "Final_JE_ReviewFinancialOpeningRejection": return "JE review of financial-opening return";
                 case "Final_JE_PublishTender": return "Tender publication";
                 case "Final_JE_OpenTechnicalBids": return "Technical bid opening";
                 case "Final_JE_CompletePrimaryVerification": return "Initial technical verification";
