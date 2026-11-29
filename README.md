@@ -1,4 +1,4 @@
-# SMC Project & tender System: ASP.NET Web Forms edition
+# SMC Tender Management System: ASP.NET Web Forms edition
 
 Classic ASP.NET Web Forms (`.aspx` + C# code-behind) on .NET Framework 4.8, ADO.NET (`SqlConnection`, `SqlCommand`, `SqlDataAdapter`) and Microsoft SQL Server. Every action is a normal postback or page navigation.
 

@@ -34,7 +34,7 @@
                     </button>
                     <a class="brand" href="<%= ResolveUrl("~/Pages/Home.aspx") %>">
                         <img class="brand-logo" src="<%= ResolveUrl("~/SMC.png") %>" alt="" />
-                        <span class="brand-copy">Solapur Municipal Corporation <span>Project & tender System</span></span>
+                        <span class="brand-copy">Solapur Municipal Corporation <span>Tender Management System</span></span>
                     </a>
                     <button type="button" id="PublicNavToggle" class="public-nav-toggle" aria-controls="PublicNavigation" aria-expanded="false" aria-label="Open navigation menu">
                         <span></span><span></span><span></span>

@@ -467,8 +467,7 @@
             </button>
         </nav>
     </section>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" media="print" onload="this.media='all'" />
     <script type="text/javascript">
         (function () {
             var wizard = document.querySelector(".tender-form");
@@ -1104,7 +1103,11 @@
                 var currentImage = wizard.querySelector("[id$='CurrentGisImageLink']");
                 if (currentImage) currentImage.hidden = true;
             };
-            if (window.L && latitude && longitude) {
+            function initializeTenderMap() {
+                if (!window.L || !latitude || !longitude) {
+                    if (mapStatus) mapStatus.textContent = "Map selection is unavailable; enter valid coordinates manually.";
+                    return;
+                }
                 var initialLat = parseFloat(latitude.value);
                 var initialLng = parseFloat(longitude.value);
                 var hasLocation = isFinite(initialLat) && isFinite(initialLng);
@@ -1818,8 +1821,21 @@
                         tenderMap.setView(point, 14);
                     });
                 });
-            } else if (mapStatus) {
-                mapStatus.textContent = "Map selection is unavailable; enter valid coordinates manually.";
+                if (current === "3")
+                    window.setTimeout(function () { tenderMap.invalidateSize(); }, 0);
+            }
+            if (window.L) {
+                initializeTenderMap();
+            } else {
+                var leafletScript = document.createElement("script");
+                leafletScript.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+                leafletScript.async = true;
+                leafletScript.onload = initializeTenderMap;
+                leafletScript.onerror = function () {
+                    if (mapStatus)
+                        mapStatus.textContent = "Interactive map could not be loaded; enter valid coordinates manually.";
+                };
+                document.head.appendChild(leafletScript);
             }
         }());
 

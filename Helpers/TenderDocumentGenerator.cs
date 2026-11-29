@@ -47,7 +47,7 @@ namespace DepartmentModule.Helpers
                 AddField(section, field.Key, field.Value);
 
             Paragraph footer = section.Footers.Primary.AddParagraph(
-                "Generated from the Project & tender System. Verify all details before signing.");
+                "Generated from the Tender Management System. Verify all details before signing.");
             footer.Format.Font.Name = "Arial";
             footer.Format.Font.Size = 8;
             footer.Format.Font.Italic = true;
@@ -146,7 +146,7 @@ namespace DepartmentModule.Helpers
             totalRow.Cells[5].Format.Font.Bold = true;
 
             Paragraph footer = section.Footers.Primary.AddParagraph(
-                "Generated from the Project & tender System. Verify all details before signing.");
+                "Generated from the Tender Management System. Verify all details before signing.");
             footer.Format.Font.Name = "Arial";
             footer.Format.Font.Size = 8;
             footer.Format.Font.Italic = true;
