@@ -153,9 +153,7 @@ namespace DepartmentModule.Pages
                                    (EXISTS
                                     (SELECT 1 FROM dbo.TenderWorkflowAssignments scopeAssignment
                                      WHERE scopeAssignment.TenderId=t.TenderId AND scopeAssignment.IsCurrent=1
-                                       AND scopeAssignment.AssignedRoleId=@WorkflowRoleId
-                                       AND (scopeAssignment.AssignedUserId IS NULL
-                                            OR scopeAssignment.AssignedUserId=@WorkflowUserId)))";
+                                      AND scopeAssignment.AssignedRoleId=@WorkflowRoleId))";
             else if (!HasPermission("system.admin") && HasPermission("tender.read.department"))
                 workflowScope = " AND @AuthorizedDepartmentId IS NOT NULL AND t.DepartmentId=@AuthorizedDepartmentId";
             string statusBucket = TenderStatusBuckets.Predicate(StatusFilter.SelectedValue);

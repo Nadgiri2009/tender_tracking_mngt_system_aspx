@@ -13,7 +13,7 @@
             <div class="field"><label for="DepartmentFilter">Department</label><asp:DropDownList ID="DepartmentFilter" runat="server" /></div>
             <div class="field"><label for="DateFrom">Date from</label><asp:TextBox ID="DateFrom" runat="server" TextMode="Date" /></div>
             <div class="field"><label for="DateTo">Date to</label><asp:TextBox ID="DateTo" runat="server" TextMode="Date" /></div>
-            <div class="field"><label for="PublicationStatusFilter">Publication status</label><asp:DropDownList ID="PublicationStatusFilter" runat="server">
+            <div class="field"><label for="PublicationStatusFilter">Status</label><asp:DropDownList ID="PublicationStatusFilter" runat="server">
                 <asp:ListItem Text="All publication states" Value="" /><asp:ListItem Text="Not published" Value="Not published" />
                 <asp:ListItem Text="Scheduled" Value="Scheduled" /><asp:ListItem Text="Active" Value="Active" />
                 <asp:ListItem Text="Closed" Value="Closed" /><asp:ListItem Text="Published" Value="Published" />
