@@ -442,10 +442,7 @@ namespace DepartmentModule.Helpers
             using (SqlCommand command = new SqlCommand(
                 @"SELECT t.Title,t.DepartmentId,
                          COALESCE(NULLIF(t.TenderMethod,N''),t.TenderType) AS TenderMethod,
-                         t.TenderCategory,t.FinancialYear,t.EstimatedAmount,
-                         (SELECT COUNT(*) FROM dbo.BOQ b WHERE b.TenderId=t.TenderId) AS BOQCount,
-                         (SELECT COUNT(*) FROM dbo.TenderRequiredBidDocuments r
-                          WHERE r.TenderId=t.TenderId) AS BidDocumentTypeCount
+                         t.TenderCategory,t.FinancialYear,t.EstimatedAmount
                   FROM dbo.Tender t
                   WHERE t.TenderId=@TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0;",
                 connection, transaction))
@@ -469,12 +466,6 @@ namespace DepartmentModule.Helpers
                     if (reader["EstimatedAmount"] == DBNull.Value ||
                         Convert.ToDecimal(reader["EstimatedAmount"], CultureInfo.InvariantCulture) <= 0)
                         pending.Add("estimated tender value");
-                    if (Convert.ToInt32(reader["BOQCount"], CultureInfo.InvariantCulture) == 0)
-                        pending.Add("at least one BOQ item");
-                    int bidDocumentTypeCount = Convert.ToInt32(
-                        reader["BidDocumentTypeCount"], CultureInfo.InvariantCulture);
-                    if (bidDocumentTypeCount < 1 || bidDocumentTypeCount > 30)
-                        pending.Add("1 to 30 required bidder document types");
                 }
             }
 

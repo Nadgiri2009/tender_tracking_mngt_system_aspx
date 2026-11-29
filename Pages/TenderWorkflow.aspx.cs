@@ -549,16 +549,13 @@ namespace DepartmentModule.Pages
             SqlConnection connection, SqlTransaction transaction)
         {
             List<TenderSubmissionReadinessItem> items = new List<TenderSubmissionReadinessItem>();
-            string tenderDetailsUrl = "TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
             string tenderFormUrl = "TenderForm.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
             string basicStep = "Step 1 — Basic tender information";
-            string boqStep = "Tender details — Bill of Quantities";
 
             using (SqlCommand command = new SqlCommand(
                 @"SELECT t.Title,t.DepartmentId,
                          COALESCE(NULLIF(t.TenderMethod,N''),t.TenderType) AS TenderMethod,
-                         t.TenderCategory,t.FinancialYear,t.EstimatedAmount,
-                         (SELECT COUNT(*) FROM dbo.BOQ b WHERE b.TenderId=t.TenderId) AS BOQCount
+                         t.TenderCategory,t.FinancialYear,t.EstimatedAmount
                   FROM dbo.Tender t
                   WHERE t.TenderId=@TenderId AND t.IsDeleted=0;", connection, transaction))
             {
@@ -587,18 +584,9 @@ namespace DepartmentModule.Pages
                         reader["EstimatedAmount"] != DBNull.Value &&
                             Convert.ToDecimal(reader["EstimatedAmount"], CultureInfo.InvariantCulture) > 0,
                         basicStep, tenderFormUrl);
-
-                    AddSubmissionReadinessItem(items, "boq", "At least one BOQ item",
-                        Convert.ToInt32(reader["BOQCount"], CultureInfo.InvariantCulture) > 0,
-                        boqStep, tenderDetailsUrl + "#tender-boq-section");
                 }
             }
 
-            AddSubmissionReadinessItem(items, "bid-document-types",
-                "Required bidder technical document types (one per line)",
-                HasValidRequiredBidDocumentTypes(RequiredBidDocumentsText.Text),
-                "Field: Required bidder technical documents",
-                String.Empty);
             return items;
         }
 
@@ -614,22 +602,6 @@ namespace DepartmentModule.Pages
                 Status = isComplete ? "Complete" : "Pending",
                 ActionUrl = actionUrl
             });
-        }
-
-        private static bool HasValidRequiredBidDocumentTypes(string value)
-        {
-            if (String.IsNullOrWhiteSpace(value) || value.Length > 8000) return false;
-            string[] names = value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            HashSet<string> uniqueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            int count = 0;
-            foreach (string line in names)
-            {
-                string name = line.Trim();
-                if (name.Length == 0) continue;
-                if (name.Length > 160 || !uniqueNames.Add(name)) return false;
-                count++;
-            }
-            return count > 0 && count <= 30;
         }
 
         private void BindSecondaryApplications(SqlConnection connection)
@@ -2322,13 +2294,14 @@ namespace DepartmentModule.Pages
 
         private void SaveRequiredBidDocumentTypes(SqlConnection connection, SqlTransaction transaction)
         {
-            if (String.IsNullOrWhiteSpace(RequiredBidDocumentsText.Text) ||
-                RequiredBidDocumentsText.Text.Length > 8000)
-                throw new InvalidOperationException("Enter at least one required bidder document type, one per line.");
+            string value = RequiredBidDocumentsText.Text ?? String.Empty;
+            if (String.IsNullOrWhiteSpace(value)) return;
+            if (value.Length > 8000)
+                throw new InvalidOperationException("Required bidder document types cannot exceed 8,000 characters.");
 
             List<string> documentTypes = new List<string>();
             HashSet<string> uniqueDocumentTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string[] lines = RequiredBidDocumentsText.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] lines = value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (string line in lines)
             {
                 string documentType = line.Trim();
@@ -2339,8 +2312,9 @@ namespace DepartmentModule.Pages
                     throw new InvalidOperationException("Required document types cannot be duplicated.");
                 documentTypes.Add(documentType);
             }
-            if (documentTypes.Count == 0 || documentTypes.Count > 30)
-                throw new InvalidOperationException("Enter between 1 and 30 required bidder document types, one per line.");
+            if (documentTypes.Count == 0) return;
+            if (documentTypes.Count > 30)
+                throw new InvalidOperationException("Enter no more than 30 required bidder document types, one per line.");
 
             List<string> documentTypeParameters = new List<string>();
             using (SqlCommand command = new SqlCommand())

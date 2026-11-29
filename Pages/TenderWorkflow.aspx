@@ -59,7 +59,7 @@
             </section>
             <asp:HyperLink ID="ApplicationRequirementsLink" runat="server" CssClass="button secondary">Manage application requirements</asp:HyperLink>
             <div class="field"><label for="RequiredBidDocumentsText">Required bidder technical documents</label>
-                <span class="help">Enter one document name per line. Use the requirements manager to set descriptions, optional items, accepted formats, and file-size limits.</span>
+                <span class="help">Optional for now. If supplied, enter one document name per line. Use the requirements manager to set descriptions, optional items, accepted formats, and file-size limits.</span>
                 <asp:TextBox ID="RequiredBidDocumentsText" runat="server" TextMode="MultiLine" MaxLength="8000" Rows="6" /></div>
             <div class="field"><label for="SubmitRemarksText">Remarks</label><asp:TextBox ID="SubmitRemarksText" runat="server" TextMode="MultiLine" MaxLength="2000" Rows="3" /></div>
             <asp:Button ID="SubmitDraftButton" runat="server" Text="Verify Documents &amp; Forward to Next Team"
@@ -523,36 +523,6 @@
         </section>
     </asp:Panel>
     <script type="text/javascript">
-        function hasValidBidDocumentTypes() {
-            var input = document.querySelector("[id$='RequiredBidDocumentsText']");
-            if (!input || input.value.length > 8000) return false;
-            var names = input.value.split(/\r?\n/).map(function (name) { return name.trim(); })
-                .filter(function (name) { return name.length > 0; });
-            if (names.length < 1 || names.length > 30) return false;
-            var uniqueNames = {};
-            return names.every(function (name) {
-                var key = name.toLowerCase();
-                if (name.length > 160 || uniqueNames[key]) return false;
-                uniqueNames[key] = true;
-                return true;
-            });
-        }
-
-        function updateBidDocumentReadiness() {
-            var row = document.querySelector("[data-readiness-key='bid-document-types']");
-            if (!row) return;
-            var complete = hasValidBidDocumentTypes();
-            row.setAttribute("data-complete", complete ? "true" : "false");
-            row.classList.toggle("is-complete", complete);
-            row.classList.toggle("is-pending", !complete);
-            var status = row.querySelector("[data-readiness-status]");
-            if (status) {
-                status.textContent = complete ? "Complete" : "Pending";
-                status.classList.toggle("is-complete", complete);
-                status.classList.toggle("is-pending", !complete);
-            }
-        }
-
         function updateTenderReadinessSummary() {
             var rows = Array.prototype.slice.call(
                 document.querySelectorAll("#TenderSubmissionReadinessItems .submission-readiness-item"));
@@ -570,16 +540,7 @@
             return pending;
         }
 
-        document.addEventListener("input", function (event) {
-            if (event.target && event.target.id &&
-                /RequiredBidDocumentsText$/.test(event.target.id)) {
-                updateBidDocumentReadiness();
-                updateTenderReadinessSummary();
-            }
-        });
-
         function validateTenderSubmissionReadiness() {
-            updateBidDocumentReadiness();
             var pending = updateTenderReadinessSummary();
             var summary = document.getElementById("TenderSubmissionReadinessSummary");
             if (pending.length) {
