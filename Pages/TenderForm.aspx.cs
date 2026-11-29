@@ -84,20 +84,11 @@ namespace DepartmentModule.Pages
         }
         private bool CanVerifyTenderDocuments
         {
-            get
-            {
-                return HasPermission("system.admin") || HasPermission("tender.primary.verify") ||
-                    HasPermission("tender.cell.verify");
-            }
+            get { return false; }
         }
         protected bool CanManageRequirementDocuments
         {
-            get
-            {
-                return !VerificationOnly &&
-                    (HasPermission("system.admin") || HasPermission("tender.create.department") ||
-                     HasPermission("tenders.manage.all"));
-            }
+            get { return false; }
         }
 
         protected void Page_Load(object sender, EventArgs e)
@@ -618,33 +609,6 @@ namespace DepartmentModule.Pages
         private bool PrepareGisAndApprovalUploads(out string error)
         {
             error = null;
-            if (GisImageUpload.HasFile &&
-                !IsValidTenderAssetUpload(GisImageUpload, new[] { ".jpg", ".jpeg", ".png" }, 10 * 1024 * 1024))
-            {
-                error = "Choose a valid JPEG or PNG GIS image no larger than 10 MB.";
-                return false;
-            }
-            List<UploadedRequirementDocument> requirementDocuments;
-            if (!TryGetRequirementUploads(out requirementDocuments, out error))
-                return false;
-            foreach (UploadedRequirementDocument document in requirementDocuments)
-            {
-                if (!TryValidateRequirementDocumentUpload(document.File, out error))
-                    return false;
-            }
-            if (!IsJeAdministrator) return true;
-
-            foreach (ApprovalInput input in GetApprovalInputs())
-            {
-                if (input.Document.HasFile &&
-                    !IsValidTenderAssetUpload(input.Document, new[] { ".pdf", ".jpg", ".jpeg", ".png" },
-                        10 * 1024 * 1024))
-                {
-                    error = "Approval document " + SafeTenderDocumentFileName(input.Document.FileName) +
-                        " must be a valid PDF, JPEG, or PNG no larger than 10 MB.";
-                    return false;
-                }
-            }
             return true;
         }
 
@@ -1650,12 +1614,8 @@ namespace DepartmentModule.Pages
                 }
             }
 
-            StoredTenderAsset image = GisImageUpload.HasFile
-                ? SaveTenderAsset(GisImageUpload, tenderId, "gis", savedPaths)
-                : null;
-            bool removeImage = String.Equals(RemoveGisImageFlag.Value, "true", StringComparison.OrdinalIgnoreCase);
-            if (image != null || removeImage)
-                QueueObsoleteAsset(oldPath, obsoletePaths);
+            StoredTenderAsset image = null;
+            bool removeImage = false;
 
             string locationName = String.IsNullOrWhiteSpace(LocationNameText.Text)
                 ? null : LocationNameText.Text.Trim();
@@ -1789,10 +1749,7 @@ namespace DepartmentModule.Pages
                     }
                 }
 
-                StoredTenderAsset document = input.Document.HasFile
-                    ? SaveTenderAsset(input.Document, tenderId, "approvals/" + input.TypeName, savedPaths)
-                    : null;
-                if (document != null) QueueObsoleteAsset(oldPath, obsoletePaths);
+                StoredTenderAsset document = null;
                 string reference = String.IsNullOrWhiteSpace(input.ReferenceText.Text)
                     ? null : input.ReferenceText.Text.Trim();
                 DateTime parsedDate;
@@ -1975,7 +1932,6 @@ namespace DepartmentModule.Pages
             decimal amount;
             int departmentId = 0;
             decimal? latitude, longitude;
-            string fileError;
             if (!Decimal.TryParse(AmountText.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out amount) ||
                 amount <= 0 || amount > 9999999999999999.99m ||
                 (EditingTenderId == 0 && !TryGetAuthorizedDepartmentId(out departmentId)))
@@ -2083,18 +2039,6 @@ namespace DepartmentModule.Pages
                 ShowError("Tender reference data could not be validated. Please retry or contact support.");
                 return;
             }
-            if (!PrepareGisAndApprovalUploads(out fileError))
-            {
-                ShowError(fileError);
-                return;
-            }
-            string missingRequirementCategory;
-            if (!HasRequiredRequirementDocuments(out missingRequirementCategory))
-            {
-                ShowError("Upload at least one " + missingRequirementCategory + " document before continuing.");
-                return;
-            }
-
             if (EditingTenderId > 0)
             {
                 UpdateDraftTender(amount,
@@ -2182,8 +2126,6 @@ namespace DepartmentModule.Pages
                     }
 
                     SaveTenderFormConditions(connection, transaction, tenderId);
-                    requirementDocumentsChanged = AppendRequirementDocuments(connection, transaction,
-                        tenderId, savedPaths);
                     SaveGisLocation(connection, transaction, tenderId, latitude, longitude,
                         boundaryCoordinatesJson, selectedAreaSquareMeters, boundaryLineJson,
                         boundaryGeometryType, boundaryGeometryJson,
@@ -2220,6 +2162,27 @@ namespace DepartmentModule.Pages
                             IsJeAdministrator ? (object)CurrentUserId : null);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, departmentId);
                         command.ExecuteNonQuery();
+                    }
+                    using (SqlCommand command = new SqlCommand(
+                        @"INSERT INTO dbo.TenderWorkflowStageProgress
+                            (TenderId,StageId,StageStatus,StartedAtUtc,AssignedUserId)
+                          SELECT @TenderId,s.StageId,
+                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender' THEN N'In Progress'
+                                      WHEN s.StageName=N'Final_Cell_CreateShortfall' THEN N'Conditional'
+                                      ELSE N'Locked' END,
+                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender'
+                                      THEN assignment.AssignedAtUtc ELSE NULL END,
+                                 CASE WHEN s.StageName=N'Final_JE_SubmitTender'
+                                      THEN assignment.AssignedUserId ELSE NULL END
+                          FROM dbo.WorkflowStages s
+                          LEFT JOIN dbo.TenderWorkflowAssignments assignment
+                            ON assignment.TenderId=@TenderId AND assignment.StageId=s.StageId
+                           AND assignment.IsCurrent=1
+                          WHERE s.WorkflowVersion=2 AND s.IsActive=1;", connection, transaction))
+                    {
+                        ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                        if (command.ExecuteNonQuery() == 0)
+                            throw new InvalidOperationException("The tender workflow stages are not configured.");
                     }
                     using (SqlCommand command = new SqlCommand(
                         @"INSERT INTO dbo.TenderWorkflowHistory
@@ -2780,8 +2743,6 @@ namespace DepartmentModule.Pages
                     }
 
                     SaveTenderFormConditions(connection, transaction, EditingTenderId);
-                    requirementDocumentsChanged = AppendRequirementDocuments(connection, transaction,
-                        EditingTenderId, savedPaths);
                     SaveGisLocation(connection, transaction, EditingTenderId, latitude, longitude,
                         boundaryCoordinatesJson, selectedAreaSquareMeters, boundaryLineJson,
                         boundaryGeometryType, boundaryGeometryJson,

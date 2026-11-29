@@ -62,42 +62,6 @@
                 <span class="help">Enter one document name per line. Use the requirements manager to set descriptions, optional items, accepted formats, and file-size limits.</span>
                 <asp:TextBox ID="RequiredBidDocumentsText" runat="server" TextMode="MultiLine" MaxLength="8000" Rows="6" /></div>
             <div class="field"><label for="SubmitRemarksText">Remarks</label><asp:TextBox ID="SubmitRemarksText" runat="server" TextMode="MultiLine" MaxLength="2000" Rows="3" /></div>
-            <h3>Uploaded tender documents</h3>
-            <p class="help">Review the actual files attached to this tender and record a JE decision for each one. The forwarding action remains blocked until every document is valid and verified.</p>
-            <div class="table-wrap">
-                <asp:GridView ID="JeRequirementDocumentsGrid" runat="server" AutoGenerateColumns="false"
-                    GridLines="None" CssClass="compact-grid" DataKeyNames="DocumentId" OnRowCommand="RequirementDocumentGrid_RowCommand"
-                    EmptyDataText="No tender documents are attached. Upload the required documents before forwarding.">
-                    <Columns>
-                        <asp:BoundField DataField="DocumentType" HeaderText="Document type" />
-                        <asp:BoundField DataField="DocumentName" HeaderText="Document name" />
-                        <asp:BoundField DataField="UploadedDate" HeaderText="Uploaded" DataFormatString="{0:dd MMM yyyy HH:mm}" />
-                        <asp:BoundField DataField="UploadedBy" HeaderText="Uploaded by" />
-                        <asp:BoundField DataField="FileStatus" HeaderText="File status" />
-                        <asp:BoundField DataField="VerificationStatusText" HeaderText="JE verification" />
-                        <asp:TemplateField HeaderText="Document"><ItemTemplate>
-                            <asp:HyperLink runat="server" Text="View" Target="_blank" rel="noopener"
-                                NavigateUrl='<%# ResolveUrl("~/Pages/DocumentDownload.aspx?id=" + Eval("DocumentId") + "&amp;preview=true") %>' />
-                            <asp:Literal runat="server" Text=" | " />
-                            <asp:HyperLink runat="server" Text="Download"
-                                NavigateUrl='<%# ResolveUrl("~/Pages/DocumentDownload.aspx?id=" + Eval("DocumentId")) %>' />
-                        </ItemTemplate></asp:TemplateField>
-                        <asp:TemplateField HeaderText="Review decision"><ItemTemplate>
-                            <asp:DropDownList ID="JeDocumentDecision" runat="server"
-                                SelectedValue='<%# Eval("VerificationStatus") %>'>
-                                <asp:ListItem Value="">Select decision</asp:ListItem>
-                                <asp:ListItem Value="Verified">Verified</asp:ListItem>
-                                <asp:ListItem Value="Not Verified">Not Verified</asp:ListItem>
-                            </asp:DropDownList>
-                            <asp:TextBox ID="JeDocumentRemarks" runat="server" TextMode="MultiLine"
-                                MaxLength="1000" Rows="2" Text='<%# Eval("VerificationRemarks") %>' />
-                            <asp:Button runat="server" Text="Save decision"
-                                CommandName="RecordTenderRequirementDocumentReview"
-                                CommandArgument='<%# Container.DataItemIndex %>' CausesValidation="false" />
-                        </ItemTemplate></asp:TemplateField>
-                    </Columns>
-                </asp:GridView>
-            </div>
             <asp:Button ID="SubmitDraftButton" runat="server" Text="Verify Documents &amp; Forward to Next Team"
                 OnClick="SubmitDraftButton_Click" OnClientClick="return validateTenderSubmissionReadiness();" />
         </asp:Panel>
@@ -162,6 +126,57 @@
                 <asp:Button ID="RaiseTenderDocumentShortfallButton" runat="server"
                     Text="Raise Document Shortfall" CssClass="button secondary"
                     OnClick="RaiseTenderDocumentShortfallButton_Click" />
+            </div>
+        </asp:Panel>
+        <asp:Panel ID="JeSecondLevelVerificationPanel" runat="server" CssClass="card" Visible="false">
+            <h2>JE second-level document verification</h2>
+            <p class="help">Review the Tender Cell's uploaded documents and verification results. Accept to continue to the preserved publication and technical-bid stages, or return the tender to Tender Cell with required remarks.</p>
+            <div class="table-wrap">
+                <asp:GridView ID="JeRequirementDocumentsGrid" runat="server" AutoGenerateColumns="false"
+                    GridLines="None" CssClass="compact-grid" DataKeyNames="DocumentId" OnRowCommand="RequirementDocumentGrid_RowCommand"
+                    EmptyDataText="Tender Cell has not uploaded any tender documents.">
+                    <Columns>
+                        <asp:BoundField DataField="DocumentType" HeaderText="Document type" />
+                        <asp:BoundField DataField="DocumentName" HeaderText="Document name" />
+                        <asp:BoundField DataField="UploadedDate" HeaderText="Uploaded" DataFormatString="{0:dd MMM yyyy HH:mm}" />
+                        <asp:BoundField DataField="UploadedBy" HeaderText="Uploaded by" />
+                        <asp:BoundField DataField="FileStatus" HeaderText="File status" />
+                        <asp:BoundField DataField="VerificationStatusText" HeaderText="Tender Cell verification" />
+                        <asp:TemplateField HeaderText="Document"><ItemTemplate>
+                            <asp:HyperLink runat="server" Text="View" Target="_blank" rel="noopener"
+                                NavigateUrl='<%# ResolveUrl("~/Pages/DocumentDownload.aspx?id=" + Eval("DocumentId") + "&amp;preview=true") %>' />
+                            <asp:Literal runat="server" Text=" | " />
+                            <asp:HyperLink runat="server" Text="Download"
+                                NavigateUrl='<%# ResolveUrl("~/Pages/DocumentDownload.aspx?id=" + Eval("DocumentId")) %>' />
+                        </ItemTemplate></asp:TemplateField>
+                        <asp:TemplateField HeaderText="JE review decision"><ItemTemplate>
+                            <asp:DropDownList ID="JeDocumentDecision" runat="server"
+                                SelectedValue='<%# Eval("VerificationStatus") %>'>
+                                <asp:ListItem Value="">Select decision</asp:ListItem>
+                                <asp:ListItem Value="Verified">Verified</asp:ListItem>
+                                <asp:ListItem Value="Rejected">Rejected</asp:ListItem>
+                                <asp:ListItem Value="Requires Correction">Requires Correction</asp:ListItem>
+                                <asp:ListItem Value="Not Verified">Not Verified</asp:ListItem>
+                            </asp:DropDownList>
+                            <asp:TextBox ID="JeDocumentRemarks" runat="server" TextMode="MultiLine"
+                                MaxLength="1000" Rows="2" Text='<%# Eval("VerificationRemarks") %>' />
+                            <asp:Button runat="server" Text="Save decision"
+                                CommandName="RecordTenderRequirementDocumentReview"
+                                CommandArgument='<%# Container.DataItemIndex %>' CausesValidation="false" />
+                        </ItemTemplate></asp:TemplateField>
+                    </Columns>
+                </asp:GridView>
+            </div>
+            <div class="field"><label for="JeSecondLevelRemarksText">JE verification remarks</label>
+                <asp:TextBox ID="JeSecondLevelRemarksText" runat="server" TextMode="MultiLine"
+                    MaxLength="2000" Rows="2" /></div>
+            <div class="row">
+                <asp:Button ID="CompleteJeSecondLevelVerificationButton" runat="server"
+                    Text="Accept and continue to publication"
+                    OnClick="CompleteJeSecondLevelVerificationButton_Click" />
+                <asp:Button ID="ReturnTenderToCellButton" runat="server"
+                    Text="Return to Tender Cell for correction" CssClass="button secondary"
+                    OnClick="ReturnTenderToCellButton_Click" />
             </div>
         </asp:Panel>
         <asp:Panel ID="JeDocumentCorrectionPanel" runat="server" CssClass="card" Visible="false">
@@ -298,7 +313,7 @@
         </asp:Panel>
         <asp:Panel ID="ShortfallCreationPanel" runat="server" CssClass="card" Visible="false">
             <h2>Shortfall requests requiring correction</h2>
-            <p class="help">Open a bidder marked Shortfall, select each deficient item, and describe the deficiency and corrective action. A request is not sent until the Junior Engineer approves it.</p>
+            <p class="help">Open a bidder marked Shortfall, select each deficient item, describe the deficiency and corrective action, and issue the notice directly to the contractor. The tender remains assigned to Tender Cell during the response period.</p>
             <div class="table-wrap">
                 <asp:GridView ID="ShortfallApplicationsGrid" runat="server" AutoGenerateColumns="false" GridLines="None"
                     CssClass="compact-grid" EmptyDataText="No bidder has a secondary review marked Shortfall.">
@@ -312,8 +327,8 @@
             </div>
         </asp:Panel>
         <asp:Panel ID="ShortfallApprovalPanel" runat="server" CssClass="card" Visible="false">
-            <h2>Junior Engineer shortfall approval</h2>
-            <p class="help">Approval starts the fixed three-calendar-day response period. Returning the request sends it back to Tender Cell for correction.</p>
+            <h2>Legacy shortfall approval</h2>
+            <p class="help">This panel is retained only for shortfall requests created before direct Tender Cell issuance was enabled.</p>
             <div class="table-wrap">
                 <asp:GridView ID="ShortfallItemsGrid" runat="server" AutoGenerateColumns="false" GridLines="None"
                     CssClass="compact-grid" EmptyDataText="This shortfall does not contain any items.">

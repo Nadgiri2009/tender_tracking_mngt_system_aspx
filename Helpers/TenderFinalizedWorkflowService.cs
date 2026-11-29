@@ -53,9 +53,9 @@ namespace DepartmentModule.Helpers
 
             int days;
             if (!Int32.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out days) ||
-                days < 1 || days > 30)
+                days < 3 || days > 30)
                 throw new ConfigurationErrorsException(
-                    "ShortfallResponseDurationDays must be an integer from 1 through 30.");
+                    "ShortfallResponseDurationDays must be an integer from 3 through 30.");
             return days;
         }
 
@@ -144,6 +144,8 @@ namespace DepartmentModule.Helpers
                     if (String.IsNullOrWhiteSpace(nextStageName))
                         nextStageName = String.Equals(targetStatus, "Completed", StringComparison.Ordinal)
                             ? "Completed" : assignment.StageName;
+                    UpdateStageProgress(connection, transaction, tenderId, assignment,
+                        targetStatus, nextStageName, userId, note);
                 }
 
                 using (SqlCommand command = new SqlCommand(
@@ -442,18 +444,6 @@ namespace DepartmentModule.Helpers
                          COALESCE(NULLIF(t.TenderMethod,N''),t.TenderType) AS TenderMethod,
                          t.TenderCategory,t.FinancialYear,t.EstimatedAmount,
                          (SELECT COUNT(*) FROM dbo.BOQ b WHERE b.TenderId=t.TenderId) AS BOQCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Scope of Work') AS ScopeCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Technical Requirements') AS TechnicalCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Financial Requirements') AS FinancialCount,
                          (SELECT COUNT(*) FROM dbo.TenderRequiredBidDocuments r
                           WHERE r.TenderId=t.TenderId) AS BidDocumentTypeCount
                   FROM dbo.Tender t
@@ -481,12 +471,6 @@ namespace DepartmentModule.Helpers
                         pending.Add("estimated tender value");
                     if (Convert.ToInt32(reader["BOQCount"], CultureInfo.InvariantCulture) == 0)
                         pending.Add("at least one BOQ item");
-                    if (Convert.ToInt32(reader["ScopeCount"], CultureInfo.InvariantCulture) == 0)
-                        pending.Add("Scope of Work document");
-                    if (Convert.ToInt32(reader["TechnicalCount"], CultureInfo.InvariantCulture) == 0)
-                        pending.Add("Technical Requirements document");
-                    if (Convert.ToInt32(reader["FinancialCount"], CultureInfo.InvariantCulture) == 0)
-                        pending.Add("Financial Requirements document");
                     int bidDocumentTypeCount = Convert.ToInt32(
                         reader["BidDocumentTypeCount"], CultureInfo.InvariantCulture);
                     if (bidDocumentTypeCount < 1 || bidDocumentTypeCount > 30)
@@ -500,40 +484,7 @@ namespace DepartmentModule.Helpers
                     String.Join(", ", pending.ToArray()) +
                     ". The tender remains assigned to JE.");
 
-            DataTable documents = new DataTable();
-            using (SqlCommand command = new SqlCommand(
-                @"SELECT DocumentName,FileName,FilePath,FileExtension,FileSizeBytes
-                  FROM dbo.TenderDocuments
-                  WHERE TenderId=@TenderId AND IsDeleted=0
-                  ORDER BY UploadedDate,DocumentId;",
-                connection, transaction))
-            using (SqlDataAdapter adapter = new SqlDataAdapter(command))
-            {
-                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
-                adapter.Fill(documents);
-            }
-
-            if (documents.Rows.Count == 0)
-                throw new InvalidOperationException("Upload the required tender documents before forwarding.");
-
-            foreach (DataRow document in documents.Rows)
-            {
-                string fullPath;
-                string fileError = TenderLifecycleFiles.ValidateStoredTenderDocument(page,
-                    Convert.ToString(document["FilePath"]),
-                    Convert.ToString(document["FileName"]),
-                    Convert.ToString(document["FileExtension"]),
-                    document["FileSizeBytes"] == DBNull.Value
-                        ? (long?)null
-                        : Convert.ToInt64(document["FileSizeBytes"], CultureInfo.InvariantCulture),
-                    out fullPath);
-                if (!String.IsNullOrEmpty(fileError))
-                    throw new InvalidOperationException("Cannot forward: \"" +
-                        Convert.ToString(document["DocumentName"]) + "\" " + fileError);
-            }
-
-            EnsureTenderRequirementDocumentsVerified(connection, transaction, tenderId, "JE");
-            return new WorkflowTransitionMetadata { ActionName = "JeVerifiedAndForwardedToTenderCell" };
+            return new WorkflowTransitionMetadata { ActionName = "SubmittedToTenderCell" };
         }
 
         public static WorkflowTransitionMetadata CreateTenderDocumentShortfall(SqlConnection connection,
@@ -643,14 +594,16 @@ namespace DepartmentModule.Helpers
 
         public static WorkflowTransitionMetadata CreateStructuredShortfall(SqlConnection connection,
             SqlTransaction transaction, int tenderId, int applicationId, int userId, int roleId,
-            int departmentId, string remarks, IEnumerable<ShortfallItemInput> requestedItems,
-            string ipAddress)
+            int departmentId, string remarks, DateTime submissionDeadlineUtc,
+            IEnumerable<ShortfallItemInput> requestedItems, string ipAddress)
         {
             string note = (remarks ?? String.Empty).Trim();
             List<ShortfallItemInput> items = requestedItems == null
                 ? new List<ShortfallItemInput>() : requestedItems.ToList();
             if (note.Length > 2000 || items.Count == 0 || items.Count > 20)
                 throw new InvalidOperationException("Add one to twenty shortfall items and remarks up to 2,000 characters.");
+            if (submissionDeadlineUtc < DateTime.UtcNow.AddDays(3))
+                throw new InvalidOperationException("Set a contractor submission deadline at least three days from now.");
 
             int contractorId, technicalBidId, contractorUserId;
             using (SqlCommand command = new SqlCommand(
@@ -712,16 +665,22 @@ namespace DepartmentModule.Helpers
 
             long shortfallId;
             using (SqlCommand command = new SqlCommand(
-                @"INSERT INTO dbo.TenderShortfalls
+                @"DECLARE @CreatedAtUtc DATETIME2(0)=SYSUTCDATETIME();
+                  IF @SubmissionDeadlineUtc<DATEADD(DAY,3,@CreatedAtUtc)
+                      THROW 51041, 'Set a contractor submission deadline at least three days from now.', 1;
+                  INSERT INTO dbo.TenderShortfalls
                     (TenderId,ContractorId,SubmissionDurationDays,SubmissionDeadlineUtc,Status,CreatedBy,
                      ClearanceStatus,Remarks)
-                  VALUES(@TenderId,@ContractorId,3,DATEADD(DAY,3,SYSUTCDATETIME()),
-                         N'Pending JE Approval',@UserId,N'Pending',@Remarks);
+                  VALUES(@TenderId,@ContractorId,
+                         DATEDIFF(MINUTE,@CreatedAtUtc,@SubmissionDeadlineUtc)/1440.0,
+                         @SubmissionDeadlineUtc,N'Awaiting Contractor',@UserId,N'Pending',@Remarks);
                   SELECT CAST(SCOPE_IDENTITY() AS bigint);", connection, transaction))
             {
                 ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
                 ModuleDb.AddParameter(command, "@ContractorId", SqlDbType.Int, contractorId);
                 ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, userId);
+                ModuleDb.AddParameter(command, "@SubmissionDeadlineUtc", SqlDbType.DateTime2,
+                    DateTime.SpecifyKind(submissionDeadlineUtc, DateTimeKind.Utc));
                 ModuleDb.AddParameter(command, "@Remarks", SqlDbType.NVarChar,
                     String.IsNullOrWhiteSpace(note) ? null : note, 2000);
                 shortfallId = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -797,11 +756,28 @@ namespace DepartmentModule.Helpers
             }
 
             ContractorApplicationRules.AddHistory(connection, transaction, applicationId,
-                "StructuredShortfallCreated", null, null,
-                String.IsNullOrWhiteSpace(note) ? "A structured shortfall was submitted for approval." : note,
+                "StructuredShortfallIssued", null, null,
+                String.IsNullOrWhiteSpace(note) ? "Tender Cell issued a contractor shortfall notice." : note,
                 userId, roleId, true);
-            NotifyRole(connection, transaction, tenderId, shortfallId, departmentId, "JE",
-                "A shortfall request is awaiting Junior Engineer approval.");
+            using (SqlCommand command = new SqlCommand(
+                @"INSERT INTO dbo.TenderNotifications
+                    (UserId,TenderId,ShortfallId,NotificationType,Message,AvailableAtUtc)
+                  VALUES(@ContractorUserId,@TenderId,@ShortfallId,N'ShortfallIssued',
+                         N'Tender Cell issued a shortfall notice. Submit the requested documents by the stated deadline.',
+                         SYSUTCDATETIME());
+                  INSERT INTO dbo.TenderNotifications
+                    (UserId,TenderId,ShortfallId,NotificationType,Message,AvailableAtUtc)
+                  VALUES(@ContractorUserId,@TenderId,@ShortfallId,N'ShortfallReminder',
+                         N'This is your reminder: the shortfall response deadline is 24 hours away.',
+                         DATEADD(HOUR,-24,@SubmissionDeadlineUtc));", connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@ContractorUserId", SqlDbType.Int, contractorUserId);
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@ShortfallId", SqlDbType.BigInt, shortfallId);
+                ModuleDb.AddParameter(command, "@SubmissionDeadlineUtc", SqlDbType.DateTime2,
+                    DateTime.SpecifyKind(submissionDeadlineUtc, DateTimeKind.Utc));
+                command.ExecuteNonQuery();
+            }
             ModuleDb.AddAudit(connection, transaction, userId, "CreateTenderShortfall",
                 "TenderShortfall", tenderId, "Shortfall " + shortfallId.ToString(CultureInfo.InvariantCulture),
                 ipAddress);
@@ -2724,6 +2700,11 @@ namespace DepartmentModule.Helpers
             {
                 nextStageName = "Final_Cell_InitialTenderDocumentVerification";
             }
+            else if (current.StageName == "Final_JE_SecondLevelTenderDocumentVerification" &&
+                String.Equals(newStatus, "Pending Tender Cell Verification", StringComparison.Ordinal))
+            {
+                nextStageName = "Final_Cell_InitialTenderDocumentVerification";
+            }
             else if (String.Equals(newStatus, "Tender Cell Verification Pending", StringComparison.Ordinal) &&
                 current.StageName == "Final_Cell_ResumeVerification")
             {
@@ -2739,6 +2720,11 @@ namespace DepartmentModule.Helpers
                 String.Equals(newStatus, "Shortfall Generation Pending", StringComparison.Ordinal))
             {
                 nextStageName = "Final_Cell_CreateShortfall";
+            }
+            else if (current.StageName == "Final_Cell_CreateShortfall" &&
+                String.Equals(newStatus, "Awaiting Contractor Submission", StringComparison.Ordinal))
+            {
+                nextStageName = "Final_Contractor_SubmitShortfall";
             }
             else if (current.StageName == "Final_Cell_CreateShortfall" &&
                 String.Equals(newStatus, "Tender Cell Verification Pending", StringComparison.Ordinal))
@@ -2846,6 +2832,75 @@ namespace DepartmentModule.Helpers
             NotifyWorkflowRole(connection, transaction, tenderId, assignedRoleId,
                 current.DepartmentId, nextStageName);
             return nextStageName;
+        }
+
+        private static void UpdateStageProgress(SqlConnection connection, SqlTransaction transaction,
+            int tenderId, StageAssignment current, string newStatus, string nextStageName,
+            int userId, string remarks)
+        {
+            string stageStatus = String.Equals(newStatus, current.StatusOnReject, StringComparison.Ordinal)
+                ? (String.IsNullOrWhiteSpace(nextStageName) || nextStageName == "Completed"
+                    ? "Rejected" : "Returned")
+                : "Completed";
+
+            using (SqlCommand command = new SqlCommand(
+                @"UPDATE dbo.TenderWorkflowStageProgress
+                  SET StageStatus=@StageStatus,
+                      CompletedAtUtc=CASE WHEN @StageStatus=N'Completed' THEN SYSUTCDATETIME() ELSE NULL END,
+                      AssignedUserId=@UserId,Remarks=@Remarks,UpdatedAtUtc=SYSUTCDATETIME()
+                  WHERE TenderId=@TenderId AND StageId=@StageId;", connection, transaction))
+            {
+                ModuleDb.AddParameter(command, "@StageStatus", SqlDbType.NVarChar, stageStatus, 20);
+                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, userId);
+                ModuleDb.AddParameter(command, "@Remarks", SqlDbType.NVarChar,
+                    String.IsNullOrWhiteSpace(remarks) ? null : remarks, 2000);
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                ModuleDb.AddParameter(command, "@StageId", SqlDbType.Int, current.StageId);
+                if (command.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException("The tender workflow stage history is not initialized. Apply the workflow migration and retry.");
+            }
+
+            if (!String.IsNullOrWhiteSpace(nextStageName) && nextStageName != "Completed")
+            {
+                using (SqlCommand command = new SqlCommand(
+                    @"UPDATE progress
+                      SET StageStatus=N'In Progress',
+                          StartedAtUtc=COALESCE(progress.StartedAtUtc,SYSUTCDATETIME()),
+                          CompletedAtUtc=NULL,
+                          AssignedUserId=assignment.AssignedUserId,
+                          UpdatedAtUtc=SYSUTCDATETIME()
+                      FROM dbo.TenderWorkflowStageProgress progress
+                      INNER JOIN dbo.WorkflowStages stage ON stage.StageId=progress.StageId
+                      INNER JOIN dbo.TenderWorkflowAssignments assignment
+                        ON assignment.TenderId=progress.TenderId
+                       AND assignment.StageId=progress.StageId AND assignment.IsCurrent=1
+                      WHERE progress.TenderId=@TenderId AND stage.StageName=@StageName;",
+                    connection, transaction))
+                {
+                    ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                    ModuleDb.AddParameter(command, "@StageName", SqlDbType.NVarChar, nextStageName, 80);
+                    if (command.ExecuteNonQuery() != 1)
+                        throw new InvalidOperationException("The next workflow stage is not initialized. Apply the workflow migration and retry.");
+                }
+            }
+
+            if ((current.StageName == "Final_Cell_CompleteSecondaryVerification" ||
+                 current.StageName == "Final_Cell_ReverifyRejectedOpening") &&
+                String.Equals(newStatus, "Financial Bid Opening Approval Pending", StringComparison.Ordinal))
+            {
+                using (SqlCommand command = new SqlCommand(
+                    @"UPDATE progress
+                      SET StageStatus=N'Not Applicable',UpdatedAtUtc=SYSUTCDATETIME()
+                      FROM dbo.TenderWorkflowStageProgress progress
+                      INNER JOIN dbo.WorkflowStages stage ON stage.StageId=progress.StageId
+                      WHERE progress.TenderId=@TenderId
+                        AND stage.StageName=N'Final_Cell_CreateShortfall'
+                        AND progress.StageStatus=N'Conditional';", connection, transaction))
+                {
+                    ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, tenderId);
+                    command.ExecuteNonQuery();
+                }
+            }
         }
 
         private static long? GetCurrentShortfallId(SqlConnection connection,

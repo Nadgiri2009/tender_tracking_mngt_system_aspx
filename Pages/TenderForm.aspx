@@ -54,6 +54,7 @@
         <asp:Panel ID="FinancialYearMissingPanel" runat="server" CssClass="message" Visible="false">
             No active Budgeting Financial Years are configured. <a href="AdminMasterData.aspx">Add a Budgeting Financial Year in Master Management</a>.
         </asp:Panel>
+        <asp:Panel ID="TenderDocumentUploadPanel" runat="server" Visible="false">
         <div class="field requirement-document">
             <label for="RequirementDocumentsUpload">Tender documents</label>
             <asp:FileUpload ID="RequirementDocumentsUpload" runat="server" ClientIDMode="Static" AllowMultiple="true"
@@ -167,6 +168,7 @@
                 No tender documents uploaded yet. Add one or more files above; previously uploaded documents are kept when you add more.
             </asp:Panel>
         </div>
+        </asp:Panel>
         <asp:Panel ID="LegacyRequirementDocumentUploadsPanel" runat="server" Visible="false">
         <div class="field requirement-document" hidden="hidden">
             <asp:Label runat="server" AssociatedControlID="ScopeOfWorkDocumentUpload">Scope of Work document</asp:Label>
@@ -332,28 +334,28 @@
                     <div class="approval-wizard-check"><asp:CheckBox ID="AdministrativeApprovalCheck" runat="server" Text="Administrative Approval" /></div>
                     <asp:TextBox ID="AdministrativeApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
                     <asp:TextBox ID="AdministrativeApprovalDateText" runat="server" TextMode="Date" />
-                    <asp:FileUpload ID="AdministrativeApprovalDocumentUpload" runat="server" />
+                    <asp:FileUpload ID="AdministrativeApprovalDocumentUpload" runat="server" Visible="false" />
                     <asp:HyperLink ID="AdministrativeApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
                 <li class="approval-checklist-item">
                     <div class="approval-wizard-check"><asp:CheckBox ID="TechnicalSanctionApprovalCheck" runat="server" Text="Technical Sanction (TS) Approval" /></div>
                     <asp:TextBox ID="TechnicalSanctionApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
                     <asp:TextBox ID="TechnicalSanctionApprovalDateText" runat="server" TextMode="Date" />
-                    <asp:FileUpload ID="TechnicalSanctionApprovalDocumentUpload" runat="server" />
+                    <asp:FileUpload ID="TechnicalSanctionApprovalDocumentUpload" runat="server" Visible="false" />
                     <asp:HyperLink ID="TechnicalSanctionApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
                 <li class="approval-checklist-item">
                     <div class="approval-wizard-check"><asp:CheckBox ID="GeneralBodyApprovalCheck" runat="server" Text="General Body (GB) Approval" /></div>
                     <asp:TextBox ID="GeneralBodyApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
                     <asp:TextBox ID="GeneralBodyApprovalDateText" runat="server" TextMode="Date" />
-                    <asp:FileUpload ID="GeneralBodyApprovalDocumentUpload" runat="server" />
+                    <asp:FileUpload ID="GeneralBodyApprovalDocumentUpload" runat="server" Visible="false" />
                     <asp:HyperLink ID="GeneralBodyApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
                 <li class="approval-checklist-item">
                     <div class="approval-wizard-check"><asp:CheckBox ID="DpdcApprovalCheck" runat="server" Text="DPDC Approval" /></div>
                     <asp:TextBox ID="DpdcApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
                     <asp:TextBox ID="DpdcApprovalDateText" runat="server" TextMode="Date" />
-                    <asp:FileUpload ID="DpdcApprovalDocumentUpload" runat="server" />
+                    <asp:FileUpload ID="DpdcApprovalDocumentUpload" runat="server" Visible="false" />
                     <asp:HyperLink ID="DpdcApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
             </ul>
@@ -409,10 +411,10 @@
             <p id="TenderMapStatus" class="help" role="status" aria-live="polite">Choose a mode, start selection, then click the map to add ordered points.</p>
             <ol id="GisBoundaryPointList" class="gis-boundary-point-list" aria-label="Selected GIS points"></ol>
             <p id="TenderGisAreaSummary" class="gis-area-summary" role="status" aria-live="polite" hidden="hidden"></p>
-            <div class="field gis-image-field">
+            <asp:Panel ID="GisImageUploadPanel" runat="server" CssClass="field gis-image-field" Visible="false">
                 <label for="GisImageUpload">GIS / site image</label>
                 <div class="gis-image-actions">
-                    <asp:FileUpload ID="GisImageUpload" runat="server" accept=".jpg,.jpeg,.png,image/jpeg,image/png" />
+                    <asp:FileUpload ID="GisImageUpload" runat="server" accept=".jpg,.jpeg,.png,image/jpeg,image/png" Visible="false" />
                     <asp:Panel ID="ExistingGisImageActions" runat="server" CssClass="gis-image-actions" Visible="false">
                         <asp:HyperLink ID="CurrentGisImageLink" runat="server" Target="_blank" rel="noopener"
                             CssClass="icon-action" ToolTip="View current GIS image" aria-label="View current GIS image">
@@ -427,7 +429,7 @@
                 <span class="help">JPEG or PNG only; maximum 10 MB. Selecting a replacement preserves the previous image until save succeeds.</span>
                 <asp:Image ID="CurrentGisImagePreview" runat="server" CssClass="gis-image-preview" Visible="false" AlternateText="Current GIS site image" />
                 <img id="GisImagePreview" class="gis-image-preview" alt="Selected GIS image preview" hidden="hidden" />
-            </div>
+            </asp:Panel>
         </div>
 
         <div class="tender-wizard-panel" data-wizard-step="4" hidden="hidden">

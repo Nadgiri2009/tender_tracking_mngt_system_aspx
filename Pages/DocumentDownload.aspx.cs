@@ -53,6 +53,13 @@ namespace DepartmentModule.Pages
                 return;
             }
 
+            long fileHistoryId = QueryLongId("fileHistoryId");
+            if (fileHistoryId > 0)
+            {
+                DownloadHistoricalTenderDocument(fileHistoryId);
+                return;
+            }
+
             int technicalBidDocumentId = QueryId("technicalBidDocumentId");
             if (technicalBidDocumentId > 0)
             {
@@ -113,6 +120,61 @@ namespace DepartmentModule.Pages
             catch (SqlException ex)
             {
                 Trace.Warn("DepartmentModule", "Document metadata could not be read.", ex);
+                Response.StatusCode = 500;
+                Context.ApplicationInstance.CompleteRequest();
+                return;
+            }
+
+            SendStoredFile(storedPath, fileName);
+        }
+
+        private void DownloadHistoricalTenderDocument(long fileHistoryId)
+        {
+            string storedPath;
+            string fileName;
+            bool isContractor = String.Equals(CurrentAccountType, "ExternalBidder",
+                StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                using (SqlConnection connection = ModuleDb.OpenConnection())
+                using (SqlCommand command = new SqlCommand(
+                    @"SELECT h.FilePath,h.FileName
+                      FROM dbo.TenderDocumentFileHistory h
+                      INNER JOIN dbo.Tender t ON t.TenderId=h.TenderId
+                      WHERE h.FileHistoryId=@FileHistoryId AND t.IsDeleted=0
+                        AND (
+                            ((@CurrentUserId=0 OR @IsContractor=1) AND
+                                (EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
+                                        WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender Published')
+                                 OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
+                                           WHERE publicWorkflowHistory.TenderId=t.TenderId
+                                             AND publicWorkflowHistory.WorkflowVersion=2
+                                             AND publicWorkflowHistory.NewStatus=N'Tender Published')))
+                            OR (@CurrentUserId>0 AND @IsContractor=0
+                                AND (@CurrentRole<>N'DepartmentOfficer' OR t.CreatedBy=@CurrentUserId))
+                        )
+                        AND (@IsAdministrator=1 OR @CurrentUserId=0 OR @IsContractor=1
+                             OR NOT EXISTS(SELECT 1 FROM dbo.Users scopeUser
+                                           WHERE scopeUser.UserId=@CurrentUserId
+                                             AND scopeUser.DepartmentId IS NOT NULL
+                                             AND scopeUser.DepartmentId<>t.DepartmentId));", connection))
+                {
+                    ModuleDb.AddParameter(command, "@FileHistoryId", SqlDbType.BigInt, fileHistoryId);
+                    ModuleDb.AddParameter(command, "@CurrentUserId", SqlDbType.Int, CurrentUserId);
+                    ModuleDb.AddParameter(command, "@CurrentRole", SqlDbType.NVarChar, CurrentRole, 50);
+                    ModuleDb.AddParameter(command, "@IsContractor", SqlDbType.Bit, isContractor);
+                    ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read()) { NotFound(); return; }
+                        storedPath = Convert.ToString(reader["FilePath"]);
+                        fileName = Path.GetFileName(Convert.ToString(reader["FileName"]));
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                Trace.Warn("DepartmentModule", "Historical document metadata could not be read.", ex);
                 Response.StatusCode = 500;
                 Context.ApplicationInstance.CompleteRequest();
                 return;

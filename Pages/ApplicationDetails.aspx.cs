@@ -31,7 +31,8 @@ namespace DepartmentModule.Pages
         protected GridView RequirementsGrid, DocumentsGrid, ReviewDocumentsGrid, RemarksGrid, HistoryGrid,
             ShortfallRequestItemsGrid, ContractorShortfallGrid, FinalDocumentsGrid;
         protected TextBox ContractorResponseText, InternalRemarkText, DecisionRemarksText;
-        protected TextBox SecondaryApplicationDecisionRemarksText, ShortfallRemarksText;
+        protected TextBox SecondaryApplicationDecisionRemarksText, ShortfallRemarksText,
+            ShortfallDeadlineText;
 
         private int ApplicationId { get { return QueryId("id"); } }
         private int ApplicationTenderId { get; set; }
@@ -56,6 +57,13 @@ namespace DepartmentModule.Pages
             try
             {
                 LoadApplication();
+                if (!IsPostBack && ShortfallDeadlineText != null)
+                {
+                    TimeZoneInfo indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                    ShortfallDeadlineText.Text = TimeZoneInfo.ConvertTimeFromUtc(
+                        DateTime.UtcNow.AddDays(3).AddMinutes(5), indiaTimeZone).ToString(
+                            "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+                }
             }
             catch (InvalidOperationException)
             {
@@ -628,18 +636,29 @@ namespace DepartmentModule.Pages
 
         private void ProcessShortfallCreation(IList<ShortfallItemInput> items)
         {
+            DateTime submissionDeadlineUtc;
+            if (!TenderDateRules.TryParseIndiaLocalDateTime(
+                    ShortfallDeadlineText == null ? String.Empty : ShortfallDeadlineText.Text,
+                    out submissionDeadlineUtc) ||
+                submissionDeadlineUtc < DateTime.UtcNow.AddDays(3))
+            {
+                ShowMessage("Set a valid submission deadline at least three days from now (IST).");
+                return;
+            }
+
             try
             {
                 TenderFinalizedWorkflowService.Transition(
                     Convert.ToInt32(ApplicationTenderId, CultureInfo.InvariantCulture),
                     CurrentUserId, CurrentRoleId, CurrentRoleCode, CurrentDepartmentId,
-                    "Final_Cell_CreateShortfall", "Shortfall Pending JE Approval",
+                    "Final_Cell_CreateShortfall", "Awaiting Contractor Submission",
                     ShortfallRemarksText.Text, null, "shortfall.create", Request.UserHostAddress,
                     (connection, transaction, departmentId, previousStatus, newStatus) =>
                         TenderFinalizedWorkflowService.CreateStructuredShortfall(connection,
                             transaction, Convert.ToInt32(ApplicationTenderId, CultureInfo.InvariantCulture),
                             ApplicationId, CurrentUserId, CurrentRoleId, departmentId,
-                            ShortfallRemarksText.Text, items, Request.UserHostAddress));
+                            ShortfallRemarksText.Text, submissionDeadlineUtc, items,
+                            Request.UserHostAddress));
                 Response.Redirect("~/Pages/TenderWorkflow.aspx?id=" +
                     ApplicationTenderId.ToString(CultureInfo.InvariantCulture), false);
                 Context.ApplicationInstance.CompleteRequest();
@@ -648,7 +667,9 @@ namespace DepartmentModule.Pages
             catch (SqlException ex)
             {
                 Trace.Warn("DepartmentModule", "The structured shortfall could not be created.", ex);
-                ShowMessage("The shortfall could not be saved. Please retry or contact support.");
+                ShowMessage(ex.Number == 51041
+                    ? "Set a submission deadline at least three days from now (IST)."
+                    : "The shortfall could not be saved. Please retry or contact support.");
             }
         }
 

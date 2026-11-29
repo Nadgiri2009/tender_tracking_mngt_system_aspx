@@ -15,7 +15,8 @@ namespace DepartmentModule.Pages
     {
         protected Literal Message, TenderNumber, TenderTitle, DepartmentName, StageName, CurrentStatus, EstimatedAmount;
         protected Panel QueuePanel, DetailPanel, SubmitDraftPanel, PublishPanel, PrimaryOpeningPanel,
-            PrimaryVerificationPanel, PrimaryForwardPanel, InitialTenderCellVerificationPanel,
+            PrimaryVerificationPanel,             PrimaryForwardPanel, InitialTenderCellVerificationPanel,
+            JeSecondLevelVerificationPanel,
             JeDocumentCorrectionPanel, SecondaryVerificationPanel,
             RejectedOpeningReverificationPanel,
             ShortfallCreationPanel, ShortfallApprovalPanel, FinancialOpeningApprovalPanel,
@@ -32,6 +33,7 @@ namespace DepartmentModule.Pages
             PrimaryOpenRemarksText, PrimaryCompletionRemarksText, PrimaryForwardRemarksText,
             RequiredBidDocumentsText, SecondaryRemarksText, ShortfallRemarksText, ShortfallDecisionRemarksText,
             CellDocumentVerificationRemarksText, RequiredTenderDocumentsText,
+            JeSecondLevelRemarksText,
             FinancialOpeningRemarksText, FinancialEntryRemarksText, FinancialDecisionRemarksText,
             FinancialResubmissionRemarksText, WorkOrderNumberText, WorkOrderIssueDateText,
             WorkDescriptionText, WorkOrderTermsText, WorkOrderSignatoryText, AgreementNumberText,
@@ -50,6 +52,7 @@ namespace DepartmentModule.Pages
             CompleteTenderButton;
         protected Button ApproveInitialTenderDocumentsButton, RaiseTenderDocumentShortfallButton,
             ResubmitTenderDocumentsButton;
+        protected Button CompleteJeSecondLevelVerificationButton, ReturnTenderToCellButton;
         protected HyperLink TenderDocumentVerificationLink, CorrectTenderDocumentsLink;
         protected Literal TenderDocumentShortfallSummary, TenderDocumentCorrectionShortfallSummary;
         protected Button ReverifiedOpeningToChairmanButton, ReverifiedOpeningToShortfallButton;
@@ -319,6 +322,9 @@ namespace DepartmentModule.Pages
                             InitialTenderCellVerificationPanel.Visible = canAct &&
                                 stageName == "Final_Cell_InitialTenderDocumentVerification" &&
                                 HasPermission("tender.cell.verify");
+                            JeSecondLevelVerificationPanel.Visible = canAct &&
+                                stageName == "Final_JE_SecondLevelTenderDocumentVerification" &&
+                                HasPermission("tender.create.department");
                             JeDocumentCorrectionPanel.Visible = canAct &&
                                 stageName == "Final_JE_CorrectTenderDocuments" &&
                                 HasPermission("tender.create.department");
@@ -374,7 +380,6 @@ namespace DepartmentModule.Pages
                             TenderId.ToString(CultureInfo.InvariantCulture);
                         LoadRequiredBidDocumentTypes(connection);
                         BindTenderSubmissionReadiness(connection);
-                        BindRequirementDocumentReviewGrid(connection, JeRequirementDocumentsGrid, "JE");
                     }
                     if (InitialTenderCellVerificationPanel.Visible)
                     {
@@ -384,6 +389,8 @@ namespace DepartmentModule.Pages
                         LoadTenderDocumentShortfallSummary(connection);
                         BindRequirementDocumentReviewGrid(connection, CellRequirementDocumentsGrid, "TENDER_CELL");
                     }
+                    if (JeSecondLevelVerificationPanel.Visible)
+                        BindRequirementDocumentReviewGrid(connection, JeRequirementDocumentsGrid, "JE");
                     if (JeDocumentCorrectionPanel.Visible)
                     {
                         CorrectTenderDocumentsLink.NavigateUrl =
@@ -544,32 +551,14 @@ namespace DepartmentModule.Pages
             List<TenderSubmissionReadinessItem> items = new List<TenderSubmissionReadinessItem>();
             string tenderDetailsUrl = "TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
             string tenderFormUrl = "TenderForm.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
-            string documentVerificationUrl = tenderFormUrl;
             string basicStep = "Step 1 — Basic tender information";
-            string documentStep = "Tender details — Tender documents";
             string boqStep = "Tender details — Bill of Quantities";
-            string verificationStep = "JE initial document verification";
 
             using (SqlCommand command = new SqlCommand(
                 @"SELECT t.Title,t.DepartmentId,
                          COALESCE(NULLIF(t.TenderMethod,N''),t.TenderType) AS TenderMethod,
                          t.TenderCategory,t.FinancialYear,t.EstimatedAmount,
-                         (SELECT COUNT(*) FROM dbo.BOQ b WHERE b.TenderId=t.TenderId) AS BOQCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId
-                            AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Scope of Work') AS ScopeCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId
-                            AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Technical Requirements') AS TechnicalCount,
-                         (SELECT COUNT(*) FROM dbo.TenderDocuments d
-                          LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=d.DocumentTypeId
-                          WHERE d.TenderId=t.TenderId
-                            AND d.IsDeleted=0
-                            AND COALESCE(dt.TypeName,d.DocumentType)=N'Financial Requirements') AS FinancialCount
+                         (SELECT COUNT(*) FROM dbo.BOQ b WHERE b.TenderId=t.TenderId) AS BOQCount
                   FROM dbo.Tender t
                   WHERE t.TenderId=@TenderId AND t.IsDeleted=0;", connection, transaction))
             {
@@ -602,61 +591,13 @@ namespace DepartmentModule.Pages
                     AddSubmissionReadinessItem(items, "boq", "At least one BOQ item",
                         Convert.ToInt32(reader["BOQCount"], CultureInfo.InvariantCulture) > 0,
                         boqStep, tenderDetailsUrl + "#tender-boq-section");
-                    AddSubmissionReadinessItem(items, "scope-of-work", "Scope of Work document",
-                        Convert.ToInt32(reader["ScopeCount"], CultureInfo.InvariantCulture) > 0,
-                        documentStep, tenderDetailsUrl + "#tender-documents-section");
-                    AddSubmissionReadinessItem(items, "technical-requirements", "Technical Requirements document",
-                        Convert.ToInt32(reader["TechnicalCount"], CultureInfo.InvariantCulture) > 0,
-                        documentStep, tenderDetailsUrl + "#tender-documents-section");
-                    AddSubmissionReadinessItem(items, "financial-requirements", "Financial Requirements document",
-                        Convert.ToInt32(reader["FinancialCount"], CultureInfo.InvariantCulture) > 0,
-                        documentStep, tenderDetailsUrl + "#tender-documents-section");
                 }
             }
-
-            bool foundDocuments = false;
-            using (SqlCommand command = new SqlCommand(
-                @"SELECT d.DocumentId,
-                         COALESCE(NULLIF(d.DocumentName,N''),NULLIF(d.FileName,N''),N'Untitled document') AS DocumentName,
-                         CASE WHEN ISNULL(COALESCE(latest.VerificationStatus,
-                              CASE WHEN d.VerifiedAtUtc IS NOT NULL THEN d.VerificationStatus END),N'')=N'Verified'
-                              THEN 1 ELSE 0 END AS IsVerified
-                  FROM dbo.TenderDocuments d
-                  OUTER APPLY
-                  (
-                      SELECT TOP (1) h.VerificationStatus
-                      FROM dbo.TenderRequirementVerificationHistory h
-                      WHERE h.TenderId=d.TenderId AND h.DocumentId=d.DocumentId
-                        AND h.ReviewStage=N'JE'
-                        AND h.DocumentRevision=d.DocumentRevision
-                      ORDER BY h.ReviewedAtUtc DESC,h.VerificationHistoryId DESC
-                  ) latest
-                  WHERE d.TenderId=@TenderId AND d.IsDeleted=0
-                  ORDER BY d.UploadedDate,d.DocumentId;", connection, transaction))
-            {
-                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                using (SqlDataReader reader = command.ExecuteReader())
-                {
-                    while (reader.Read())
-                    {
-                        foundDocuments = true;
-                        bool verified = Convert.ToInt32(reader["IsVerified"], CultureInfo.InvariantCulture) == 1;
-                        AddSubmissionReadinessItem(items,
-                            "je-document-" + Convert.ToString(reader["DocumentId"], CultureInfo.InvariantCulture),
-                            "Verify document: " + Convert.ToString(reader["DocumentName"]),
-                            verified, verificationStep, documentVerificationUrl);
-                    }
-                }
-            }
-            if (!foundDocuments)
-                AddSubmissionReadinessItem(items, "je-document-upload",
-                    "Upload tender documents before JE verification", false,
-                    verificationStep, tenderDetailsUrl + "#tender-documents-section");
 
             AddSubmissionReadinessItem(items, "bid-document-types",
                 "Required bidder technical document types (one per line)",
                 HasValidRequiredBidDocumentTypes(RequiredBidDocumentsText.Text),
-                "Field: Required bidder technical documents — JE initial document verification",
+                "Field: Required bidder technical documents",
                 String.Empty);
             return items;
         }
@@ -926,19 +867,20 @@ namespace DepartmentModule.Pages
             string reviewStage = isJeReview ? "JE" : "TENDER_CELL";
             string permission = isJeReview ? "tender.create.department" : "tender.cell.verify";
             string expectedStage = isJeReview
-                ? "Final_JE_SubmitTender"
+                ? "Final_JE_SecondLevelTenderDocumentVerification"
                 : "Final_Cell_InitialTenderDocumentVerification";
 
             int documentId = Convert.ToInt32(grid.DataKeys[rowIndex].Value, CultureInfo.InvariantCulture);
             string status = decision == null ? String.Empty : decision.SelectedValue;
             string reviewRemarks = remarks == null ? String.Empty : remarks.Text.Trim();
             if (!HasPermission(permission) ||
-                (status != "Verified" && status != "Not Verified") ||
+                (status != "Verified" && status != "Not Verified" &&
+                 status != "Rejected" && status != "Requires Correction") ||
                 reviewRemarks.Length > 1000 ||
-                (status == "Not Verified" && String.IsNullOrWhiteSpace(reviewRemarks)))
+                (status != "Verified" && String.IsNullOrWhiteSpace(reviewRemarks)))
             {
-                ShowMessage(status == "Not Verified" && String.IsNullOrWhiteSpace(reviewRemarks)
-                    ? "Enter remarks explaining why this document was not verified."
+                ShowMessage(status != "Verified" && String.IsNullOrWhiteSpace(reviewRemarks)
+                    ? "Enter remarks explaining why this document was rejected or requires correction."
                     : "Select a valid document decision and keep remarks within 1,000 characters.");
                 return;
             }
@@ -1113,6 +1055,39 @@ namespace DepartmentModule.Pages
             ProcessStage("Final_JE_SubmitTender", "tender.create.department",
                 "Pending Tender Cell Verification",
                 SubmitRemarksText.Text, null, null);
+        }
+
+        protected void CompleteJeSecondLevelVerificationButton_Click(object sender, EventArgs e)
+        {
+            ProcessFinalizedStage("Final_JE_SecondLevelTenderDocumentVerification",
+                "tender.create.department", "Submitted", JeSecondLevelRemarksText.Text, null,
+                (connection, transaction, departmentId, previousStatus, newStatus) =>
+                {
+                    EnsureTenderRequirementDocumentsAreValid(connection, transaction);
+                    TenderFinalizedWorkflowService.EnsureTenderRequirementDocumentsVerified(
+                        connection, transaction, TenderId, "JE");
+                    return new WorkflowTransitionMetadata
+                    {
+                        ActionName = "CompleteJeSecondLevelTenderDocumentVerification"
+                    };
+                });
+        }
+
+        protected void ReturnTenderToCellButton_Click(object sender, EventArgs e)
+        {
+            if (String.IsNullOrWhiteSpace(JeSecondLevelRemarksText.Text))
+            {
+                ShowMessage("Enter mandatory remarks describing the required Tender Cell correction.");
+                return;
+            }
+            ProcessFinalizedStage("Final_JE_SecondLevelTenderDocumentVerification",
+                "tender.create.department", "Pending Tender Cell Verification",
+                JeSecondLevelRemarksText.Text, null,
+                (connection, transaction, departmentId, previousStatus, newStatus) =>
+                    new WorkflowTransitionMetadata
+                    {
+                        ActionName = "ReturnTenderDocumentsToCell"
+                    });
         }
 
         protected void ApproveInitialTenderDocumentsButton_Click(object sender, EventArgs e)
@@ -1927,9 +1902,6 @@ namespace DepartmentModule.Pages
                     if (expectedStageName == "Final_JE_SubmitTender")
                     {
                         EnsureTenderPreparationComplete(connection, transaction);
-                        EnsureTenderRequirementDocumentsAreValid(connection, transaction);
-                        TenderFinalizedWorkflowService.EnsureTenderRequirementDocumentsVerified(
-                            connection, transaction, TenderId, "JE");
                         SaveRequiredBidDocumentTypes(connection, transaction);
                     }
                     if (expectedStageName == "Final_JE_PublishTender")
@@ -2014,6 +1986,32 @@ namespace DepartmentModule.Pages
                         ModuleDb.AddParameter(command, "@AssignedUserId", SqlDbType.Int,
                             nextAssignedUserId.HasValue ? (object)nextAssignedUserId.Value : null);
                         ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int, departmentId);
+                        command.ExecuteNonQuery();
+                    }
+                    using (SqlCommand command = new SqlCommand(
+                        @"UPDATE dbo.TenderWorkflowStageProgress
+                          SET StageStatus=N'Completed',CompletedAtUtc=SYSUTCDATETIME(),
+                              AssignedUserId=@UserId,Remarks=@Remarks,UpdatedAtUtc=SYSUTCDATETIME()
+                          WHERE TenderId=@TenderId AND StageId=@CurrentStageId;
+                          IF @@ROWCOUNT<>1
+                              THROW 51042, 'The current workflow stage is not initialized.', 1;
+                          UPDATE progress
+                          SET StageStatus=N'In Progress',StartedAtUtc=SYSUTCDATETIME(),
+                              AssignedUserId=assignment.AssignedUserId,UpdatedAtUtc=SYSUTCDATETIME()
+                          FROM dbo.TenderWorkflowStageProgress progress
+                          INNER JOIN dbo.TenderWorkflowAssignments assignment
+                            ON assignment.TenderId=progress.TenderId
+                           AND assignment.StageId=progress.StageId AND assignment.IsCurrent=1
+                          WHERE progress.TenderId=@TenderId AND progress.StageId=@NextStageId;
+                          IF @@ROWCOUNT<>1
+                              THROW 51043, 'The next workflow stage is not initialized.', 1;",
+                        connection, transaction))
+                    {
+                        ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                        AddText(command, "@Remarks", SqlDbType.NVarChar, remarks, 2000);
+                        ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                        ModuleDb.AddParameter(command, "@CurrentStageId", SqlDbType.Int, stageId);
+                        ModuleDb.AddParameter(command, "@NextStageId", SqlDbType.Int, nextStageId.Value);
                         command.ExecuteNonQuery();
                     }
 

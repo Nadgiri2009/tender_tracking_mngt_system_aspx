@@ -13,6 +13,16 @@ namespace DepartmentModule.Pages
 {
     public partial class TenderDetails : ModulePage
     {
+        private sealed class UploadedTenderDocumentFile
+        {
+            public HttpPostedFile PostedFile;
+            public string OriginalName;
+            public string Extension;
+            public long SizeBytes;
+            public string FullPath;
+            public string RelativePath;
+        }
+
         protected override bool RequiresAuthentication
         {
             get { return false; }
@@ -35,7 +45,8 @@ namespace DepartmentModule.Pages
             CurrentAssignmentSummary, BudgetOpinionStatus, BoqSectionStatus;
         protected HiddenField GisMapGeometryJson;
         protected Literal DocumentShortfallSummary;
-        protected GridView BoqGrid, DocumentsGrid, HistoryGrid, ApplicationRequirementsGrid, RevisionHistoryGrid;
+        protected GridView BoqGrid, DocumentsGrid, HistoryGrid, ApplicationRequirementsGrid,
+            RevisionHistoryGrid, DocumentVersionHistoryGrid;
         protected GridView BudgetOpinionsGrid;
         protected Repeater WorkflowTimeline;
         protected Literal TrackerCurrentStage;
@@ -45,20 +56,19 @@ namespace DepartmentModule.Pages
             FinancialRequirementsAttachmentPanel;
         protected Literal ScopeOfWorkAttachmentStatus, TechnicalRequirementsAttachmentStatus,
             FinancialRequirementsAttachmentStatus;
-        protected Panel BudgetOpinionPanel, BudgetOpinionHistoryPanel, DocumentTypesMissingPanel,
-            DocumentFormPanel, DocumentFilePanel;
+        protected Panel BudgetOpinionPanel, BudgetOpinionHistoryPanel, DocumentFormPanel, DocumentFilePanel,
+            DocumentVersionHistoryPanel;
         protected Panel RevisionHistoryPanel, GisLocationPanel, GisBoundaryPanel, GisBoundaryLinePanel;
         protected Panel TenderWorkspaceLayout, TenderWorkspaceNav, TakeBackTenderPanel, PendingTaskPanel;
-        protected DropDownList DocumentTypeSelect;
         protected TextBox ItemName, ItemDescription, Quantity, Unit, Rate, Remarks,
-            DocumentNameText, DocumentRemarksText, TakeBackReasonText;
+            DocumentNameText, DocumentDescriptionText, DocumentRemarksText, TakeBackReasonText;
         protected TextBox ApprovedBudgetAmount;
         protected FileUpload DocumentFile;
         protected Button AddBoqButton, UploadButton, SubmitWorkflowButton, ApproveButton, RejectButton;
         protected Button DeleteTenderButton, TakeBackTenderButton, ForwardTenderToCellButton;
         protected HiddenField EditingDocumentId, ReplacingDocumentFile;
         protected Literal DocumentFormTitle;
-        protected LinkButton ShowDocumentFormButton, CancelDocumentFormButton, RefreshDocumentTypesButton;
+        protected LinkButton ShowDocumentFormButton, CancelDocumentFormButton;
         protected HyperLink BidsLink, WorkLink, EditTenderLink, ApplyTenderLink, FinalWorkflowLink,
             BackToTendersLink, GisImageLink, PendingTaskLink, WorkflowOverviewLink, ImportantDatesLink;
         protected HyperLink ScopeOfWorkAttachmentViewLink, ScopeOfWorkAttachmentDownloadLink,
@@ -72,6 +82,7 @@ namespace DepartmentModule.Pages
         private bool IsDraft { get; set; }
         private bool IsEditableDraft { get; set; }
         private bool IsDocumentCorrectionStage { get; set; }
+        private bool IsTenderCellUploadStage { get; set; }
         private bool IsAuthorizedTender { get; set; }
         private bool IsPublicationWindowOpen { get; set; }
 
@@ -111,7 +122,6 @@ namespace DepartmentModule.Pages
             {
                 using (SqlConnection connection = ModuleDb.OpenConnection())
                 {
-                    if (!IsPostBack) BindDocumentTypes(connection);
                     using (SqlCommand command = new SqlCommand(
                         @"SELECT t.TenderId,t.TenderNumber,t.Title,t.Description,t.EligibilityCriteria,t.TenderType,t.TenderCategory,t.EstimatedAmount,t.CurrentStatus,
                                  t.TenderSubcategoryId,sub.SubcategoryName,t.FinancialYear,
@@ -164,6 +174,22 @@ namespace DepartmentModule.Pages
                                             AND documentShortfall.ResolutionStatus=N'Open'
                                             AND documentShortfall.DeadlineAtUtc>=SYSUTCDATETIME()
                                       ) THEN 1 ELSE 0 END AS bit) AS IsDocumentCorrectionStage,
+                                 CAST(CASE WHEN t.WorkflowVersion=2 AND EXISTS
+                                      (
+                                          SELECT 1
+                                          FROM dbo.TenderWorkflowAssignments cellAssignment
+                                          INNER JOIN dbo.WorkflowStages cellStage
+                                            ON cellStage.StageId=cellAssignment.StageId
+                                          WHERE cellAssignment.TenderId=t.TenderId
+                                            AND cellAssignment.IsCurrent=1
+                                            AND cellAssignment.AssignedRoleId=@RoleId
+                                            AND (cellAssignment.AssignedUserId IS NULL
+                                                 OR cellAssignment.AssignedUserId=@CurrentUserId)
+                                            AND cellAssignment.DepartmentId=t.DepartmentId
+                                            AND (@DepartmentId IS NULL OR cellAssignment.DepartmentId=@DepartmentId)
+                                            AND cellStage.StageName=N'Final_Cell_InitialTenderDocumentVerification'
+                                            AND t.CurrentStatus=cellStage.StatusOnPending
+                                      ) THEN 1 ELSE 0 END AS bit) AS IsTenderCellUploadStage,
                                  COALESCE((SELECT MIN(ah.ApprovalDate) FROM dbo.ApprovalHistory ah
                                            WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published'),
                                           s.PublicationStartUtc) AS PublicationDate,
@@ -325,6 +351,7 @@ namespace DepartmentModule.Pages
                             IsFinalWorkflow = Convert.ToInt16(reader["WorkflowVersion"]) == 2;
                             IsEditableDraft = Convert.ToBoolean(reader["IsEditableDraft"]);
                             IsDocumentCorrectionStage = Convert.ToBoolean(reader["IsDocumentCorrectionStage"]);
+                            IsTenderCellUploadStage = Convert.ToBoolean(reader["IsTenderCellUploadStage"]);
                             TenderDepartmentId = Convert.ToInt32(reader["DepartmentId"]);
                             CurrentStatus.Text = ModuleDb.Html(TenderStatus);
                             PublicationDate.Text = reader["PublicationDate"] == DBNull.Value ? "—" : FormatIndiaDate(reader["PublicationDate"]);
@@ -396,10 +423,7 @@ namespace DepartmentModule.Pages
                 AddBoqPanel.Visible = CanManageTenderPreparation();
                 UploadPanel.Visible = IsFinalWorkflow
                     ? CanUploadTenderDocuments()
-                    : IsJeAdministrator || HasAnyRole("DepartmentOfficer");
-                DocumentsGrid.Columns[6].Visible = UploadPanel.Visible && !IsDocumentCorrectionStage;
-                DocumentTypesMissingPanel.Visible = UploadPanel.Visible &&
-                    DocumentTypeSelect.Items.Count <= 1;
+                    : false;
                 bool acceptingBids = String.Equals(
                     TenderStatus, "Tender Published", StringComparison.OrdinalIgnoreCase) &&
                     IsPublicationWindowOpen;
@@ -441,31 +465,13 @@ namespace DepartmentModule.Pages
             }
         }
 
-        private void BindDocumentTypes(SqlConnection connection)
-        {
-            DocumentTypeSelect.Items.Clear();
-            DocumentTypeSelect.Items.Add(new ListItem("Select document type", ""));
-            using (SqlCommand command = new SqlCommand(
-                "SELECT TypeName FROM dbo.DocumentTypes WHERE IsActive=1 ORDER BY SortOrder,TypeName;", connection))
-            using (SqlDataReader reader = command.ExecuteReader())
-            {
-                while (reader.Read())
-                {
-                    string value = Convert.ToString(reader["TypeName"]);
-                    DocumentTypeSelect.Items.Add(new ListItem(value, value));
-                }
-            }
-            DocumentTypesMissingPanel.Visible = UploadPanel.Visible &&
-                DocumentTypeSelect.Items.Count <= 1;
-            UploadButton.Enabled = DocumentTypeSelect.Items.Count > 1;
-        }
-
         private void BindChildTables(SqlConnection connection)
         {
             BindRequirementDocumentAttachments(connection);
             BindGrid(connection, BoqGrid,
                 @"SELECT BOQId,ItemName,Description,Quantity,Unit,Rate,Amount FROM dbo.BOQ WHERE TenderId=@TenderId ORDER BY BOQId;");
             BindTenderDocuments(connection);
+            BindDocumentFileHistory(connection);
             string historyQuery = IsFinalWorkflow
                 ? @"SELECT history.ApprovalStage,history.PreviousStageName,history.NewStageName,
                            history.PreviousStatus,history.NewStatus,history.Status,history.ActionTakenBy,
@@ -844,6 +850,12 @@ namespace DepartmentModule.Pages
 
         private void BindWorkflowTimeline(SqlConnection connection)
         {
+            if (IsFinalWorkflow)
+            {
+                BindFinalWorkflowTimeline(connection);
+                return;
+            }
+
             string currentStageName = null;
             string assignedOfficer = null;
             if (IsFinalWorkflow)
@@ -1021,6 +1033,208 @@ namespace DepartmentModule.Pages
                     : "CURRENT STAGE: " + currentTitle);
             WorkflowTimeline.DataSource = timeline;
             WorkflowTimeline.DataBind();
+        }
+
+        private void BindFinalWorkflowTimeline(SqlConnection connection)
+        {
+            DataTable stages = new DataTable();
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT s.StageId,s.StageOrder,s.StageName,s.ApproverRoleId,
+                         progress.StageStatus,progress.StartedAtUtc,progress.CompletedAtUtc,
+                         progress.Remarks,COALESCE(currentOfficer.FullName,stageOfficer.FullName) AS AssignedOfficer,
+                         workflowRole.RoleCode
+                  FROM dbo.WorkflowStages s
+                  INNER JOIN dbo.TenderWorkflowStageProgress progress
+                    ON progress.StageId=s.StageId AND progress.TenderId=@TenderId
+                  LEFT JOIN dbo.Roles workflowRole ON workflowRole.RoleId=s.ApproverRoleId
+                  LEFT JOIN dbo.Users stageOfficer ON stageOfficer.UserId=progress.AssignedUserId
+                  LEFT JOIN dbo.TenderWorkflowAssignments assignment
+                    ON assignment.TenderId=@TenderId AND assignment.StageId=s.StageId AND assignment.IsCurrent=1
+                  LEFT JOIN dbo.Users currentOfficer ON currentOfficer.UserId=assignment.AssignedUserId
+                  WHERE s.WorkflowVersion=2 AND s.IsActive=1
+                  ORDER BY s.StageOrder,s.StageId;", connection))
+            using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                adapter.Fill(stages);
+            }
+
+            DataTable history = new DataTable();
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT h.StageId,h.ActionName,h.NewStatus,h.Remarks,h.ActionAtUtc,
+                         actor.FullName AS ActionBy,h.ActorRoleCode
+                  FROM dbo.TenderWorkflowHistory h
+                  INNER JOIN dbo.Users actor ON actor.UserId=h.UserId
+                  WHERE h.TenderId=@TenderId AND h.WorkflowVersion=2
+                  ORDER BY h.ActionAtUtc,h.WorkflowHistoryId;", connection))
+            using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                adapter.Fill(history);
+            }
+
+            DataTable timeline = new DataTable();
+            timeline.Columns.Add("StageNumber", typeof(int));
+            timeline.Columns.Add("StageTitle", typeof(string));
+            timeline.Columns.Add("ResponsibleRole", typeof(string));
+            timeline.Columns.Add("AssignedOfficer", typeof(string));
+            timeline.Columns.Add("Status", typeof(string));
+            timeline.Columns.Add("StatusClass", typeof(string));
+            timeline.Columns.Add("SubmissionDate", typeof(string));
+            timeline.Columns.Add("ApprovalDate", typeof(string));
+            timeline.Columns.Add("Remarks", typeof(string));
+            timeline.Columns.Add("ActionHistory", typeof(string));
+            timeline.Columns.Add("IsCurrent", typeof(bool));
+
+            int currentStageId = 0;
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT StageId FROM dbo.TenderWorkflowAssignments
+                  WHERE TenderId=@TenderId AND IsCurrent=1;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                object value = command.ExecuteScalar();
+                if (value != null && value != DBNull.Value)
+                    currentStageId = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+            }
+
+            for (int index = 0; index < stages.Rows.Count; index++)
+            {
+                DataRow stage = stages.Rows[index];
+                int stageId = Convert.ToInt32(stage["StageId"], CultureInfo.InvariantCulture);
+                string stageStatus = Convert.ToString(stage["StageStatus"]);
+                bool isCurrent = stageId == currentStageId;
+                string statusClass = GetWorkflowStageStatusClass(stageStatus, isCurrent);
+                string actionHistory = String.Empty;
+
+                foreach (DataRow entry in history.Rows)
+                {
+                    if (entry["StageId"] == DBNull.Value ||
+                        Convert.ToInt32(entry["StageId"], CultureInfo.InvariantCulture) != stageId)
+                        continue;
+
+                    string actionDate = Convert.ToDateTime(entry["ActionAtUtc"], CultureInfo.InvariantCulture)
+                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                    string line = actionDate + " — " + Convert.ToString(entry["ActionName"]) +
+                        " by " + Convert.ToString(entry["ActionBy"]) +
+                        " (" + Convert.ToString(entry["NewStatus"]) + ")";
+                    if (entry["Remarks"] != DBNull.Value &&
+                        !String.IsNullOrWhiteSpace(Convert.ToString(entry["Remarks"])))
+                        line += ": " + Convert.ToString(entry["Remarks"]);
+                    actionHistory += (actionHistory.Length == 0 ? String.Empty : Environment.NewLine) + line;
+                }
+
+                string started = stage["StartedAtUtc"] == DBNull.Value
+                    ? "—"
+                    : Convert.ToDateTime(stage["StartedAtUtc"], CultureInfo.InvariantCulture)
+                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                string completed = stage["CompletedAtUtc"] == DBNull.Value
+                    ? "—"
+                    : Convert.ToDateTime(stage["CompletedAtUtc"], CultureInfo.InvariantCulture)
+                        .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
+                string assignedOfficer = stage["AssignedOfficer"] == DBNull.Value ||
+                    String.IsNullOrWhiteSpace(Convert.ToString(stage["AssignedOfficer"]))
+                    ? "—" : Convert.ToString(stage["AssignedOfficer"]);
+                string remarks = stage["Remarks"] == DBNull.Value ||
+                    String.IsNullOrWhiteSpace(Convert.ToString(stage["Remarks"]))
+                    ? "—" : Convert.ToString(stage["Remarks"]);
+
+                timeline.Rows.Add(index + 1,
+                    GetWorkflowStageTitle(Convert.ToString(stage["StageName"])),
+                    GetWorkflowRoleTitle(Convert.ToString(stage["RoleCode"])),
+                    assignedOfficer,
+                    GetWorkflowStageStatusTitle(stageStatus),
+                    statusClass, started, completed, remarks, actionHistory, isCurrent);
+            }
+
+            string currentStageTitle = "—";
+            foreach (DataRow stage in stages.Rows)
+            {
+                if (Convert.ToInt32(stage["StageId"], CultureInfo.InvariantCulture) == currentStageId)
+                {
+                    currentStageTitle = GetWorkflowRoleTitle(Convert.ToString(stage["RoleCode"])) +
+                        " — " + GetWorkflowStageTitle(Convert.ToString(stage["StageName"]));
+                    break;
+                }
+            }
+            TrackerCurrentStage.Text = HttpUtility.HtmlEncode(
+                String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase)
+                    ? "TENDER PROCESS COMPLETED"
+                    : "CURRENT STAGE: " + currentStageTitle);
+            WorkflowTimeline.DataSource = timeline;
+            WorkflowTimeline.DataBind();
+        }
+
+        private static string GetWorkflowStageTitle(string stageName)
+        {
+            switch (stageName)
+            {
+                case "Final_JE_SubmitTender": return "Tender creation and submission";
+                case "Final_Cell_InitialTenderDocumentVerification": return "Document upload and Tender Cell verification";
+                case "Final_JE_SecondLevelTenderDocumentVerification": return "JE second-level document verification";
+                case "Final_JE_PublishTender": return "Tender publication";
+                case "Final_JE_OpenTechnicalBids": return "Technical bid opening";
+                case "Final_JE_CompletePrimaryVerification": return "Initial technical verification";
+                case "Final_JE_ForwardToTenderCell": return "Forward for Tender Cell verification";
+                case "Final_Cell_CompleteSecondaryVerification": return "Tender Cell second verification";
+                case "Final_Cell_CreateShortfall": return "Conditional shortfall management";
+                case "Final_JE_ApproveShortfall": return "Shortfall approval";
+                case "Final_Contractor_SubmitShortfall": return "Contractor shortfall submission";
+                case "Final_Cell_ClearShortfall": return "Shortfall reverification";
+                case "Final_Cell_ResumeVerification": return "Complete document reverification";
+                case "Final_Samiti_ApproveFinancialOpening": return "Financial bid opening";
+                case "Final_Cell_ReverifyRejectedOpening": return "Financial opening correction";
+                case "Final_JE_OpenFinancialBids": return "JE financial bid data entry";
+                case "Final_Auditor_ApproveFinancialBids": return "Chief Audit financial bid approval";
+                case "Final_JE_ResubmitFinancialApproval": return "JE financial data correction";
+                case "Final_JE_StartWorkOrder":
+                case "Final_JE_GenerateWorkOrder": return "Work Order";
+                case "Final_JE_StartAgreement":
+                case "Final_JE_GenerateAgreement": return "Tender Agreement";
+                case "Final_JE_CompleteTender": return "Tender completion";
+                case "Final_JE_CorrectTenderDocuments": return "JE document correction";
+                default:
+                    return (stageName ?? String.Empty).Replace("Final_", String.Empty)
+                        .Replace('_', ' ').Trim();
+            }
+        }
+
+        private static string GetWorkflowRoleTitle(string roleCode)
+        {
+            switch (roleCode)
+            {
+                case "JE": return "Junior Engineer (JE)";
+                case "TENDER_CELL": return "Nivida Kakas / Tender Cell";
+                case "CHAIRMAN": return "Nivida Samiti Adhyaksha";
+                case "DIRECTOR_AUDITOR": return "Chief Audit";
+                case "CONTRACTOR": return "Contractor";
+                default: return String.IsNullOrWhiteSpace(roleCode) ? "—" : roleCode;
+            }
+        }
+
+        private static string GetWorkflowStageStatusTitle(string stageStatus)
+        {
+            switch (stageStatus)
+            {
+                case "In Progress": return "In Progress";
+                case "Not Applicable": return "Not Applicable";
+                case "Conditional": return "Conditional";
+                case "Not Started": return "Not Started";
+                default: return stageStatus;
+            }
+        }
+
+        private static string GetWorkflowStageStatusClass(string stageStatus, bool isCurrent)
+        {
+            if (isCurrent || String.Equals(stageStatus, "In Progress", StringComparison.Ordinal))
+                return "current";
+            if (String.Equals(stageStatus, "Completed", StringComparison.Ordinal))
+                return "completed";
+            if (String.Equals(stageStatus, "Returned", StringComparison.Ordinal) ||
+                String.Equals(stageStatus, "Rejected", StringComparison.Ordinal))
+                return "returned";
+            if (String.Equals(stageStatus, "Conditional", StringComparison.Ordinal))
+                return "shortfall";
+            return "upcoming";
         }
 
         private void BindDocumentShortfallSummary(SqlConnection connection)
@@ -1219,7 +1433,8 @@ namespace DepartmentModule.Pages
         {
             using (SqlCommand command = new SqlCommand(
                 @"SELECT d.DocumentId,d.DocumentTypeId,COALESCE(dt.TypeName,d.DocumentType) AS DocumentType,
-                         d.DocumentName,d.FileName,d.FilePath,d.FileExtension,d.FileSizeBytes,d.Remarks,d.UploadedDate,
+                         d.DocumentName,d.DocumentDescription,d.FileName,d.FilePath,d.FileExtension,d.FileSizeBytes,
+                         d.Remarks,d.UploadedDate,
                          uploader.FullName AS UploadedBy,
                          CASE WHEN je.VerificationHistoryId IS NOT NULL THEN je.VerificationStatus
                               WHEN d.VerifiedAtUtc IS NOT NULL THEN COALESCE(d.VerificationStatus,N'Pending')
@@ -1279,6 +1494,28 @@ namespace DepartmentModule.Pages
             }
         }
 
+        private void BindDocumentFileHistory(SqlConnection connection)
+        {
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT h.FileHistoryId,h.DocumentName,h.DocumentRevision,h.FileName,
+                         uploader.FullName AS UploadedBy,h.UploadedDate,h.ActionName,
+                         actor.FullName AS ActionBy,h.ActionAtUtc
+                  FROM dbo.TenderDocumentFileHistory h
+                  INNER JOIN dbo.Users uploader ON uploader.UserId=h.UploadedBy
+                  INNER JOIN dbo.Users actor ON actor.UserId=h.ActionBy
+                  WHERE h.TenderId=@TenderId
+                  ORDER BY h.ActionAtUtc DESC,h.FileHistoryId DESC;", connection))
+            using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                DataTable history = new DataTable();
+                adapter.Fill(history);
+                DocumentVersionHistoryGrid.DataSource = history;
+                DocumentVersionHistoryGrid.DataBind();
+                DocumentVersionHistoryPanel.Visible = history.Rows.Count > 0;
+            }
+        }
+
         protected void DocumentsGrid_RowDataBound(object sender, GridViewRowEventArgs e)
         {
             if (e.Row.RowType != DataControlRowType.DataRow) return;
@@ -1324,19 +1561,8 @@ namespace DepartmentModule.Pages
         protected void ShowDocumentFormButton_Click(object sender, EventArgs e)
         {
             if (!RequireTenderAccess() || !CanUploadTenderDocuments()) return;
-            try
-            {
-                using (SqlConnection connection = ModuleDb.OpenConnection())
-                    BindDocumentTypes(connection);
-            }
-            catch (SqlException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document types could not be loaded for upload.", ex);
-                ShowError("Document types could not be loaded. Please retry.");
-                return;
-            }
             ResetDocumentForm();
-            DocumentFormTitle.Text = "Upload tender document";
+            DocumentFormTitle.Text = "Add tender document";
             DocumentFilePanel.Visible = true;
             DocumentFormPanel.Visible = true;
         }
@@ -1348,35 +1574,13 @@ namespace DepartmentModule.Pages
             DocumentFormPanel.Visible = false;
         }
 
-        protected void RefreshDocumentTypesButton_Click(object sender, EventArgs e)
-        {
-            if (!RequireTenderAccess() || !CanUploadTenderDocuments()) return;
-            string selectedType = DocumentTypeSelect.SelectedValue;
-            try
-            {
-                using (SqlConnection connection = ModuleDb.OpenConnection())
-                    BindDocumentTypes(connection);
-                ListItem selected = DocumentTypeSelect.Items.FindByValue(selectedType);
-                if (selected != null) DocumentTypeSelect.SelectedValue = selectedType;
-                DocumentTypesMissingPanel.Visible = DocumentTypeSelect.Items.Count <= 1;
-                Message.Text = DocumentTypesMissingPanel.Visible
-                    ? "<div class=\"message\">There are no active document types. Add or activate one in Master Management.</div>"
-                    : "<div class=\"message success\">Document types refreshed from the database.</div>";
-            }
-            catch (SqlException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document types could not be refreshed.", ex);
-                ShowError("Document types could not be refreshed. Please retry.");
-            }
-        }
-
         private void LoadDocumentForEdit(int documentId, bool replaceFile)
         {
             try
             {
                 using (SqlConnection connection = ModuleDb.OpenConnection())
                 using (SqlCommand command = new SqlCommand(
-                    @"SELECT d.DocumentName,d.DocumentType,d.Remarks,d.DocumentTypeId
+                    @"SELECT d.DocumentName,d.DocumentDescription,d.Remarks
                       FROM dbo.TenderDocuments d
                       WHERE d.DocumentId=@DocumentId AND d.TenderId=@TenderId AND d.IsDeleted=0;", connection))
                 {
@@ -1390,14 +1594,12 @@ namespace DepartmentModule.Pages
                             return;
                         }
                         DocumentNameText.Text = Convert.ToString(reader["DocumentName"]);
+                        DocumentDescriptionText.Text = reader["DocumentDescription"] == DBNull.Value
+                            ? String.Empty
+                            : Convert.ToString(reader["DocumentDescription"]);
                         DocumentRemarksText.Text = reader["Remarks"] == DBNull.Value
                             ? String.Empty
                             : Convert.ToString(reader["Remarks"]);
-                        string documentType = Convert.ToString(reader["DocumentType"]);
-                        DocumentTypeSelect.ClearSelection();
-                        ListItem typeItem = DocumentTypeSelect.Items.FindByValue(documentType);
-                        if (typeItem != null) typeItem.Selected = true;
-                        else if (DocumentTypeSelect.Items.Count > 0) DocumentTypeSelect.SelectedIndex = 0;
                     }
                 }
                 EditingDocumentId.Value = documentId.ToString(CultureInfo.InvariantCulture);
@@ -1419,10 +1621,10 @@ namespace DepartmentModule.Pages
             EditingDocumentId.Value = String.Empty;
             ReplacingDocumentFile.Value = "false";
             DocumentNameText.Text = String.Empty;
+            DocumentDescriptionText.Text = String.Empty;
             DocumentRemarksText.Text = String.Empty;
             DocumentFilePanel.Visible = true;
             UploadButton.Text = "Save document";
-            if (DocumentTypeSelect.Items.Count > 0) DocumentTypeSelect.SelectedIndex = 0;
         }
 
         private static string FormatMoney(object value)
@@ -1553,38 +1755,91 @@ namespace DepartmentModule.Pages
             int editingDocumentId;
             bool isEditing = Int32.TryParse(EditingDocumentId.Value, out editingDocumentId) &&
                 editingDocumentId > 0;
-            if (!RequireTenderAccess() ||
-                (isEditing ? !CanManageTenderDocuments() : !CanUploadTenderDocuments()))
+            if (!RequireTenderAccess() || !CanUploadTenderDocuments())
             {
-                ShowError("Your role is not authorized to manage documents for this tender.");
+                ShowError("Only Tender Cell can add or manage documents during its assigned document stage.");
                 return;
             }
             Page.Validate("TenderDocument");
             if (!Page.IsValid) return;
 
-            bool isReplacement = String.Equals(ReplacingDocumentFile.Value, "true", StringComparison.OrdinalIgnoreCase);
-            bool hasFile = DocumentFile.HasFile;
-            if (DocumentNameText.Text.Trim().Length == 0 || DocumentNameText.Text.Trim().Length > 250 ||
-                DocumentRemarksText.Text.Length > 1000 ||
-                (!isEditing && !hasFile) || (isReplacement && !hasFile))
+            string documentTitle = (DocumentNameText.Text ?? String.Empty).Trim();
+            string documentDescription = (DocumentDescriptionText.Text ?? String.Empty).Trim();
+            string documentRemarks = (DocumentRemarksText.Text ?? String.Empty).Trim();
+            if (documentTitle.Length == 0 || documentTitle.Length > 250 ||
+                documentDescription.Length > 2000 || documentRemarks.Length > 1000)
             {
-                ShowError("Enter a document name and select a file for a new upload or replacement.");
+                ShowError("Enter a document title and keep the description and remarks within their limits.");
                 return;
             }
+
+            bool isReplacement = String.Equals(ReplacingDocumentFile.Value, "true", StringComparison.OrdinalIgnoreCase);
+            List<HttpPostedFile> postedFiles = GetPostedTenderDocumentFiles();
+            if (!isEditing)
+            {
+                if (postedFiles.Count == 0)
+                {
+                    ShowError("Select at least one file to add a document.");
+                    return;
+                }
+                try
+                {
+                    List<string> savedPaths = new List<string>();
+                    AddTenderDocuments(postedFiles, documentTitle, documentDescription,
+                        documentRemarks, savedPaths);
+                    DocumentFormPanel.Visible = false;
+                    ResetDocumentForm();
+                    LoadTender();
+                    Message.Text = "<div class=\"message success\">" +
+                        postedFiles.Count.ToString(CultureInfo.InvariantCulture) +
+                        " tender document(s) added.</div>";
+                }
+                catch (SqlException ex)
+                {
+                    Trace.Warn("DepartmentModule", "Tender documents could not be added.", ex);
+                    ShowError("The tender documents could not be saved. Please retry.");
+                }
+                catch (IOException ex)
+                {
+                    Trace.Warn("DepartmentModule", "Tender document files could not be saved.", ex);
+                    ShowError("The tender document files could not be saved. Please retry.");
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    Trace.Warn("DepartmentModule", "Tender document storage access was denied.", ex);
+                    ShowError("The file storage location is not available to the application. Contact support.");
+                }
+                catch (InvalidOperationException ex)
+                {
+                    ShowError(ex.Message);
+                }
+                return;
+            }
+
+            if (postedFiles.Count > 1 || (isReplacement && postedFiles.Count != 1) ||
+                (!isReplacement && postedFiles.Count != 0))
+            {
+                ShowError(isReplacement
+                    ? "Select exactly one file to replace the current document version."
+                    : "Use Replace document to upload a new version.");
+                return;
+            }
+            bool hasFile = postedFiles.Count == 1;
+            HttpPostedFile postedFile = hasFile ? postedFiles[0] : null;
 
             string originalName = null;
             string extension = null;
             long fileSize = 0;
             if (hasFile)
             {
-                originalName = SafeTenderDocumentFileName(DocumentFile.FileName);
+                originalName = SafeTenderDocumentFileName(postedFile.FileName);
                 extension = Path.GetExtension(originalName).ToLowerInvariant();
                 string[] allowed = { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png" };
-                fileSize = DocumentFile.PostedFile.ContentLength;
+                fileSize = postedFile.ContentLength;
                 if (originalName.Length == 0 || originalName.Length > 260 || fileSize <= 0 ||
                     fileSize > 10 * 1024 * 1024 || Array.IndexOf(allowed, extension) < 0 ||
-                    !IsAllowedTenderDocumentMimeType(DocumentFile.PostedFile.ContentType, extension) ||
-                    !TenderLifecycleFiles.HasAllowedContentSignature(DocumentFile.PostedFile.InputStream, extension))
+                    !IsAllowedTenderDocumentMimeType(postedFile.ContentType, extension) ||
+                    !TenderLifecycleFiles.HasAllowedContentSignature(postedFile.InputStream, extension))
                 {
                     ShowError("Choose a valid PDF, Office document, JPEG, or PNG no larger than 10 MB.");
                     return;
@@ -1593,8 +1848,6 @@ namespace DepartmentModule.Pages
 
             string savedFullPath = null;
             string savedRelativePath = null;
-            string oldStoredPath = null;
-            string oldFileName = null;
             bool committed = false;
             try
             {
@@ -1608,51 +1861,54 @@ namespace DepartmentModule.Pages
                     savedFullPath = Path.Combine(folder, storedName);
                     savedRelativePath = "Uploads/tenders/" +
                         TenderId.ToString(CultureInfo.InvariantCulture) + "/" + storedName;
-                    DocumentFile.SaveAs(savedFullPath);
+                    postedFile.SaveAs(savedFullPath);
                 }
 
                 using (SqlConnection connection = ModuleDb.OpenConnection())
                 using (SqlTransaction transaction = connection.BeginTransaction())
                 {
-                    if (!isEditing && IsDocumentCorrectionStage)
-                        EnsureDocumentCorrectionStage(connection, transaction);
-
-                    int documentTypeId;
-                    using (SqlCommand command = new SqlCommand(
-                        @"SELECT DocumentTypeId FROM dbo.DocumentTypes WITH (UPDLOCK,HOLDLOCK)
-                          WHERE TypeName=@TypeName AND IsActive=1;", connection, transaction))
-                    {
-                        AddText(command, "@TypeName", SqlDbType.NVarChar, DocumentTypeSelect.SelectedValue, 80);
-                        object result = command.ExecuteScalar();
-                        if (result == null || result == DBNull.Value)
-                            throw new InvalidOperationException("Select an active document type. Refresh the list and retry.");
-                        documentTypeId = Convert.ToInt32(result, CultureInfo.InvariantCulture);
-                    }
-
-                    int documentId;
-                    string auditAction;
-                    string auditDetails;
+                    int documentId = editingDocumentId;
+                    string auditAction = hasFile ? "ReplaceFile" : "Update";
+                    string auditDetails = String.Format(CultureInfo.InvariantCulture,
+                        "TenderId={0}; name={1}; file={2}",
+                        TenderId, documentTitle, hasFile ? originalName : String.Empty);
                     if (isEditing)
                     {
                         using (SqlCommand command = new SqlCommand(
-                            @"SELECT FilePath,FileName FROM dbo.TenderDocuments WITH (UPDLOCK,HOLDLOCK)
+                            @"SELECT COUNT(1) FROM dbo.TenderDocuments WITH (UPDLOCK,HOLDLOCK)
                               WHERE DocumentId=@DocumentId AND TenderId=@TenderId AND IsDeleted=0;", connection, transaction))
                         {
                             ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, editingDocumentId);
                             ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                            using (SqlDataReader reader = command.ExecuteReader())
+                            if (Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 1)
+                                throw new InvalidOperationException("The selected document no longer exists on this tender.");
+                        }
+
+                        if (hasFile)
+                        {
+                            using (SqlCommand command = new SqlCommand(
+                                @"INSERT INTO dbo.TenderDocumentFileHistory
+                                    (TenderId,DocumentId,DocumentType,DocumentName,DocumentDescription,
+                                     FileName,FilePath,FileExtension,FileSizeBytes,MimeType,
+                                     UploadedBy,UploadedDate,DocumentRevision,ActionName,ActionBy)
+                                  SELECT TenderId,DocumentId,DocumentType,DocumentName,DocumentDescription,
+                                         FileName,FilePath,FileExtension,FileSizeBytes,MimeType,
+                                         UploadedBy,UploadedDate,DocumentRevision,N'Replaced',@UserId
+                                  FROM dbo.TenderDocuments
+                                  WHERE DocumentId=@DocumentId AND TenderId=@TenderId AND IsDeleted=0;",
+                                connection, transaction))
                             {
-                                if (!reader.Read())
-                                    throw new InvalidOperationException("The selected document no longer exists on this tender.");
-                                oldStoredPath = Convert.ToString(reader["FilePath"]);
-                                oldFileName = Convert.ToString(reader["FileName"]);
+                                ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                                ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, editingDocumentId);
+                                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                                if (command.ExecuteNonQuery() != 1)
+                                    throw new InvalidOperationException("The previous document version could not be preserved.");
                             }
                         }
 
                         using (SqlCommand command = new SqlCommand(
                             @"UPDATE dbo.TenderDocuments
-                              SET DocumentTypeId=@DocumentTypeId,DocumentType=@DocumentType,
-                                  DocumentName=@DocumentName,Remarks=@Remarks,
+                              SET DocumentName=@DocumentName,DocumentDescription=@DocumentDescription,Remarks=@Remarks,
                                   FileName=CASE WHEN @HasFile=1 THEN @FileName ELSE FileName END,
                                   FilePath=CASE WHEN @HasFile=1 THEN @FilePath ELSE FilePath END,
                                   FileExtension=CASE WHEN @HasFile=1 THEN @FileExtension ELSE FileExtension END,
@@ -1667,8 +1923,24 @@ namespace DepartmentModule.Pages
                                   DocumentRevision=CASE WHEN @HasFile=1 THEN DocumentRevision+1 ELSE DocumentRevision END
                               WHERE DocumentId=@DocumentId AND TenderId=@TenderId AND IsDeleted=0;", connection, transaction))
                         {
-                            AddTenderDocumentParameters(command, documentTypeId, originalName, savedRelativePath,
-                                extension, fileSize, hasFile);
+                            ModuleDb.AddParameter(command, "@DocumentName", SqlDbType.NVarChar,
+                                documentTitle, 250);
+                            ModuleDb.AddParameter(command, "@DocumentDescription", SqlDbType.NVarChar,
+                                String.IsNullOrWhiteSpace(documentDescription)
+                                    ? (object)null : documentDescription, 2000);
+                            ModuleDb.AddParameter(command, "@Remarks", SqlDbType.NVarChar,
+                                String.IsNullOrWhiteSpace(documentRemarks) ? (object)null : documentRemarks, 1000);
+                            ModuleDb.AddParameter(command, "@FileName", SqlDbType.NVarChar,
+                                originalName, 260);
+                            ModuleDb.AddParameter(command, "@FilePath", SqlDbType.NVarChar,
+                                savedRelativePath, 400);
+                            ModuleDb.AddParameter(command, "@FileExtension", SqlDbType.NVarChar,
+                                extension, 10);
+                            ModuleDb.AddParameter(command, "@FileSizeBytes", SqlDbType.BigInt,
+                                hasFile ? (object)fileSize : null);
+                            ModuleDb.AddParameter(command, "@MimeType", SqlDbType.NVarChar,
+                                GetTenderDocumentMimeType(extension), 100);
+                            ModuleDb.AddParameter(command, "@HasFile", SqlDbType.Bit, hasFile);
                             ModuleDb.AddParameter(command, "@UploadedBy", SqlDbType.Int, CurrentUserId);
                             ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, editingDocumentId);
                             ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
@@ -1678,31 +1950,9 @@ namespace DepartmentModule.Pages
                         documentId = editingDocumentId;
                         auditAction = hasFile ? "ReplaceFile" : "Update";
                         auditDetails = String.Format(CultureInfo.InvariantCulture,
-                            "TenderId={0}; type={1}; name={2}; previous file={3}; new file={4}",
-                            TenderId, DocumentTypeSelect.SelectedValue, DocumentNameText.Text.Trim(),
-                            hasFile ? oldFileName : String.Empty, hasFile ? originalName : String.Empty);
-                    }
-                    else
-                    {
-                        using (SqlCommand command = new SqlCommand(
-                            @"INSERT INTO dbo.TenderDocuments
-                                (TenderId,DocumentTypeId,DocumentType,DocumentName,Remarks,FileName,FilePath,
-                                 FileExtension,FileSizeBytes,MimeType,UploadedBy)
-                              VALUES
-                                (@TenderId,@DocumentTypeId,@DocumentType,@DocumentName,@Remarks,@FileName,@FilePath,
-                                 @FileExtension,@FileSizeBytes,@MimeType,@UploadedBy);
-                              SELECT CAST(SCOPE_IDENTITY() AS int);", connection, transaction))
-                        {
-                            AddTenderDocumentParameters(command, documentTypeId, originalName, savedRelativePath,
-                                extension, fileSize, true);
-                            ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                            ModuleDb.AddParameter(command, "@UploadedBy", SqlDbType.Int, CurrentUserId);
-                            documentId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-                        }
-                        auditAction = "Upload";
-                        auditDetails = String.Format(CultureInfo.InvariantCulture,
-                            "TenderId={0}; type={1}; name={2}; file={3}",
-                            TenderId, DocumentTypeSelect.SelectedValue, DocumentNameText.Text.Trim(), originalName);
+                            "TenderId={0}; name={1}; file={2}",
+                            TenderId, documentTitle,
+                            hasFile ? originalName : String.Empty);
                     }
 
                     ModuleDb.AddAudit(connection, transaction, CurrentUserId, auditAction,
@@ -1711,13 +1961,10 @@ namespace DepartmentModule.Pages
                     committed = true;
                 }
 
-                bool oldFileRemoved = !hasFile || DeleteStoredTenderDocument(oldStoredPath);
                 ResetDocumentForm();
                 DocumentFormPanel.Visible = false;
                 LoadTender();
-                Message.Text = oldFileRemoved
-                    ? "<div class=\"message success\">Tender document saved.</div>"
-                    : "<div class=\"message\">The document was saved, but the previous file could not be removed. Contact support to clean up the unused file.</div>";
+                Message.Text = "<div class=\"message success\">Tender document details saved; prior file versions remain available.</div>";
             }
             catch (SqlException ex)
             {
@@ -1744,18 +1991,134 @@ namespace DepartmentModule.Pages
             }
         }
 
+        private List<HttpPostedFile> GetPostedTenderDocumentFiles()
+        {
+            List<HttpPostedFile> files = new List<HttpPostedFile>();
+            if (DocumentFile == null || !DocumentFile.HasFile) return files;
+
+            for (int index = 0; index < DocumentFile.PostedFiles.Count; index++)
+            {
+                HttpPostedFile file = DocumentFile.PostedFiles[index];
+                if (file != null && file.ContentLength > 0) files.Add(file);
+            }
+            return files;
+        }
+
+        private void AddTenderDocuments(IList<HttpPostedFile> files, string documentTitle,
+            string documentDescription, string documentRemarks, IList<string> savedPaths)
+        {
+            List<UploadedTenderDocumentFile> preparedFiles = new List<UploadedTenderDocumentFile>();
+            string[] allowedExtensions = { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png" };
+            string uploadRoot = System.Configuration.ConfigurationManager.AppSettings["UploadRoot"] ?? "~/Uploads";
+            string folder = Server.MapPath(uploadRoot.TrimEnd('/', '\\') + "/tenders/" +
+                TenderId.ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(folder);
+
+            foreach (HttpPostedFile postedFile in files)
+            {
+                string originalName = SafeTenderDocumentFileName(postedFile.FileName);
+                string extension = Path.GetExtension(originalName).ToLowerInvariant();
+                long fileSize = postedFile.ContentLength;
+                if (originalName.Length == 0 || originalName.Length > 260 || fileSize <= 0 ||
+                    fileSize > 10 * 1024 * 1024 || Array.IndexOf(allowedExtensions, extension) < 0 ||
+                    !IsAllowedTenderDocumentMimeType(postedFile.ContentType, extension) ||
+                    !TenderLifecycleFiles.HasAllowedContentSignature(postedFile.InputStream, extension))
+                    throw new InvalidOperationException("Choose valid PDF, Office, JPEG, or PNG files no larger than 10 MB each.");
+
+                UploadedTenderDocumentFile file = new UploadedTenderDocumentFile();
+                file.PostedFile = postedFile;
+                file.OriginalName = originalName;
+                file.Extension = extension;
+                file.SizeBytes = fileSize;
+                string storedName = Guid.NewGuid().ToString("N") + extension;
+                file.FullPath = Path.Combine(folder, storedName);
+                file.RelativePath = "Uploads/tenders/" +
+                    TenderId.ToString(CultureInfo.InvariantCulture) + "/" + storedName;
+                preparedFiles.Add(file);
+            }
+
+            bool committed = false;
+            try
+            {
+                foreach (UploadedTenderDocumentFile file in preparedFiles)
+                {
+                    savedPaths.Add(file.FullPath);
+                    file.PostedFile.SaveAs(file.FullPath);
+                }
+
+                using (SqlConnection connection = ModuleDb.OpenConnection())
+                using (SqlTransaction transaction = connection.BeginTransaction())
+                {
+                    if (IsDocumentCorrectionStage)
+                        EnsureDocumentCorrectionStage(connection, transaction);
+
+                    foreach (UploadedTenderDocumentFile file in preparedFiles)
+                    {
+                        string title = preparedFiles.Count == 1
+                            ? documentTitle
+                            : (documentTitle + " - " + file.OriginalName);
+                        if (title.Length > 250) title = title.Substring(0, 250);
+                        int documentId;
+                        using (SqlCommand command = new SqlCommand(
+                            @"INSERT INTO dbo.TenderDocuments
+                                (TenderId,DocumentTypeId,DocumentType,DocumentName,DocumentDescription,Remarks,
+                                 FileName,FilePath,FileExtension,FileSizeBytes,MimeType,UploadedBy,UploadedDate,
+                                 DocumentRevision,IsDeleted)
+                              VALUES
+                                (@TenderId,NULL,N'User-defined',@DocumentName,@DocumentDescription,@Remarks,
+                                 @FileName,@FilePath,@FileExtension,@FileSizeBytes,@MimeType,@UploadedBy,
+                                 SYSUTCDATETIME(),1,0);
+                              SELECT CAST(SCOPE_IDENTITY() AS int);", connection, transaction))
+                        {
+                            ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                            ModuleDb.AddParameter(command, "@DocumentName", SqlDbType.NVarChar, title, 250);
+                            ModuleDb.AddParameter(command, "@DocumentDescription", SqlDbType.NVarChar,
+                                String.IsNullOrWhiteSpace(documentDescription)
+                                    ? (object)null : documentDescription, 2000);
+                            ModuleDb.AddParameter(command, "@Remarks", SqlDbType.NVarChar,
+                                String.IsNullOrWhiteSpace(documentRemarks) ? (object)null : documentRemarks, 1000);
+                            ModuleDb.AddParameter(command, "@FileName", SqlDbType.NVarChar, file.OriginalName, 260);
+                            ModuleDb.AddParameter(command, "@FilePath", SqlDbType.NVarChar, file.RelativePath, 400);
+                            ModuleDb.AddParameter(command, "@FileExtension", SqlDbType.NVarChar, file.Extension, 10);
+                            ModuleDb.AddParameter(command, "@FileSizeBytes", SqlDbType.BigInt, file.SizeBytes);
+                            ModuleDb.AddParameter(command, "@MimeType", SqlDbType.NVarChar,
+                                GetTenderDocumentMimeType(file.Extension), 100);
+                            ModuleDb.AddParameter(command, "@UploadedBy", SqlDbType.Int, CurrentUserId);
+                            documentId = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+                        }
+
+                        ModuleDb.AddAudit(connection, transaction, CurrentUserId, "Upload",
+                            "TenderDocument", documentId,
+                            String.Format(CultureInfo.InvariantCulture,
+                                "TenderId={0}; title={1}; file={2}", TenderId, title, file.OriginalName),
+                            Request.UserHostAddress);
+                    }
+                    transaction.Commit();
+                    committed = true;
+                }
+            }
+            finally
+            {
+                if (!committed)
+                    foreach (string savedPath in savedPaths) CleanupNewDocumentFile(savedPath);
+            }
+        }
+
         private bool CanManageTenderDocuments()
         {
-            return IsFinalWorkflow
-                ? CanManageTenderPreparation()
-                : IsJeAdministrator || HasAnyRole("DepartmentOfficer");
+            return CanUploadTenderDocuments();
         }
 
         private bool CanUploadTenderDocuments()
         {
-            return IsFinalWorkflow
-                ? CanManageTenderPreparation() || (IsJeAdministrator && IsDocumentCorrectionStage)
-                : IsJeAdministrator || HasAnyRole("DepartmentOfficer");
+            return IsFinalWorkflow && IsAuthorizedTender && IsTenderCellUploadStage &&
+                TenderFinalizedWorkflowService.IsTenderCell(CurrentRoleCode) &&
+                HasPermission("tender.cell.verify");
+        }
+
+        protected bool CanEditTenderDocuments
+        {
+            get { return CanUploadTenderDocuments(); }
         }
 
         private void EnsureDocumentCorrectionStage(SqlConnection connection, SqlTransaction transaction)
@@ -1790,29 +2153,28 @@ namespace DepartmentModule.Pages
 
         private void DeleteTenderDocument(int documentId)
         {
-            string storedPath = null;
-            string fileName = null;
-            string documentName = null;
             try
             {
                 using (SqlConnection connection = ModuleDb.OpenConnection())
                 using (SqlTransaction transaction = connection.BeginTransaction())
                 {
                     using (SqlCommand command = new SqlCommand(
-                        @"SELECT FilePath,FileName,DocumentName
+                        @"INSERT INTO dbo.TenderDocumentFileHistory
+                            (TenderId,DocumentId,DocumentType,DocumentName,DocumentDescription,
+                             FileName,FilePath,FileExtension,FileSizeBytes,MimeType,
+                             UploadedBy,UploadedDate,DocumentRevision,ActionName,ActionBy)
+                          SELECT TenderId,DocumentId,DocumentType,DocumentName,DocumentDescription,
+                                 FileName,FilePath,FileExtension,FileSizeBytes,MimeType,
+                                 UploadedBy,UploadedDate,DocumentRevision,N'Deleted',@UserId
                           FROM dbo.TenderDocuments WITH (UPDLOCK,HOLDLOCK)
-                          WHERE DocumentId=@DocumentId AND TenderId=@TenderId AND IsDeleted=0;", connection, transaction))
+                          WHERE DocumentId=@DocumentId AND TenderId=@TenderId AND IsDeleted=0;",
+                        connection, transaction))
                     {
+                        ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                         ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, documentId);
                         ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
-                        using (SqlDataReader reader = command.ExecuteReader())
-                        {
-                            if (!reader.Read())
-                                throw new InvalidOperationException("The selected document no longer exists on this tender.");
-                            storedPath = Convert.ToString(reader["FilePath"]);
-                            fileName = Convert.ToString(reader["FileName"]);
-                            documentName = Convert.ToString(reader["DocumentName"]);
-                        }
+                        if (command.ExecuteNonQuery() != 1)
+                            throw new InvalidOperationException("The selected document no longer exists on this tender.");
                     }
 
                     using (SqlCommand command = new SqlCommand(
@@ -1830,54 +2192,24 @@ namespace DepartmentModule.Pages
 
                     ModuleDb.AddAudit(connection, transaction, CurrentUserId, "Delete",
                         "TenderDocument", documentId,
-                        String.Format(CultureInfo.InvariantCulture,
-                            "TenderId={0}; name={1}; file={2}", TenderId, documentName, fileName),
+                        String.Format(CultureInfo.InvariantCulture, "TenderId={0}", TenderId),
                         Request.UserHostAddress);
                     transaction.Commit();
                 }
 
                 DocumentsGrid.PageIndex = 0;
-                bool fileRemoved = DeleteStoredTenderDocument(storedPath);
                 LoadTender();
-                Message.Text = fileRemoved
-                    ? "<div class=\"message success\">Tender document deleted.</div>"
-                    : "<div class=\"message\">The document record was deleted, but its file could not be removed. Contact support to clean up the unused file.</div>";
+                Message.Text = "<div class=\"message success\">Tender document removed from the current list; its file version remains in history.</div>";
             }
             catch (SqlException ex)
             {
                 Trace.Warn("DepartmentModule", "Tender document deletion failed.", ex);
                 ShowError("The tender document could not be deleted. Please retry.");
             }
-            catch (IOException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document file deletion failed.", ex);
-                ShowError("The document record was removed, but the file could not be deleted. Contact support.");
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document file deletion was denied.", ex);
-                ShowError("The document record was removed, but the file could not be deleted. Contact support.");
-            }
             catch (InvalidOperationException ex)
             {
                 ShowError(ex.Message);
             }
-        }
-
-        private void AddTenderDocumentParameters(SqlCommand command, int documentTypeId,
-            string originalName, string relativePath, string extension, long fileSize, bool hasFile)
-        {
-            ModuleDb.AddParameter(command, "@DocumentTypeId", SqlDbType.Int, documentTypeId);
-            AddText(command, "@DocumentType", SqlDbType.NVarChar, DocumentTypeSelect.SelectedValue, 80);
-            AddText(command, "@DocumentName", SqlDbType.NVarChar, DocumentNameText.Text, 250);
-            AddText(command, "@Remarks", SqlDbType.NVarChar, DocumentRemarksText.Text, 1000);
-            AddText(command, "@FileName", SqlDbType.NVarChar, originalName, 260);
-            AddText(command, "@FilePath", SqlDbType.NVarChar, relativePath, 400);
-            AddText(command, "@FileExtension", SqlDbType.NVarChar, extension, 10);
-            ModuleDb.AddParameter(command, "@FileSizeBytes", SqlDbType.BigInt, hasFile ? (object)fileSize : null);
-            AddText(command, "@MimeType", SqlDbType.NVarChar,
-                GetTenderDocumentMimeType(extension), 100);
-            ModuleDb.AddParameter(command, "@HasFile", SqlDbType.Bit, hasFile);
         }
 
         private static string GetTenderDocumentMimeType(string extension)
@@ -1921,27 +2253,6 @@ namespace DepartmentModule.Pages
                 if (!Char.IsControl(character) && Array.IndexOf(invalidCharacters, character) < 0)
                     result.Append(character);
             return result.ToString().Trim();
-        }
-
-        private bool DeleteStoredTenderDocument(string storedPath)
-        {
-            string fullPath;
-            if (!TenderLifecycleFiles.TryResolveStoredFilePath(this, storedPath, out fullPath)) return true;
-            try
-            {
-                File.Delete(fullPath);
-                return true;
-            }
-            catch (IOException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document file could not be removed from storage.", ex);
-                return false;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                Trace.Warn("DepartmentModule", "Tender document file removal was denied.", ex);
-                return false;
-            }
         }
 
         private void CleanupNewDocumentFile(string fullPath)

@@ -92,8 +92,8 @@
                             </div>
                             <asp:Panel runat="server" CssClass="workflow-step-meta"
                                 Visible='<%# !String.Equals(Convert.ToString(Eval("SubmissionDate")), "—", StringComparison.Ordinal) || !String.Equals(Convert.ToString(Eval("ApprovalDate")), "—", StringComparison.Ordinal) %>'>
-                                <span><strong>Submitted:</strong> <%#: Eval("SubmissionDate") %></span>
-                                <span><strong>Approved:</strong> <%#: Eval("ApprovalDate") %></span>
+                                <span><strong>Started:</strong> <%#: Eval("SubmissionDate") %></span>
+                                <span><strong>Completed:</strong> <%#: Eval("ApprovalDate") %></span>
                             </asp:Panel>
                             <asp:Panel runat="server" CssClass="workflow-remarks"
                                 Visible='<%# !String.Equals(Convert.ToString(Eval("Remarks")), "—", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(Convert.ToString(Eval("Remarks"))) %>'>
@@ -292,12 +292,7 @@
                     OnClick="ShowDocumentFormButton_Click" CausesValidation="false" ToolTip="Upload a tender document"
                     aria-label="Upload a tender document">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" /></svg>
-                    <span>Upload document</span>
-                </asp:LinkButton>
-                <asp:LinkButton ID="RefreshDocumentTypesButton" runat="server" CssClass="icon-action"
-                    OnClick="RefreshDocumentTypesButton_Click" CausesValidation="false"
-                    ToolTip="Refresh document types from Master Management" aria-label="Refresh document types">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m-4.1-3a8 8 0 0 1 13.2-2L20 12M4 12l1.9 5a8 8 0 0 0 13.2-2" /></svg>
+                    <span>Add document</span>
                 </asp:LinkButton>
             </asp:Panel>
         </div>
@@ -310,8 +305,8 @@
                     <asp:TemplateField HeaderText="Sr. No."><ItemTemplate>
                         <asp:Literal ID="DocumentSerial" runat="server" />
                     </ItemTemplate></asp:TemplateField>
-                    <asp:BoundField DataField="DocumentType" HeaderText="Document type" />
                     <asp:BoundField DataField="DocumentName" HeaderText="Document name" />
+                    <asp:BoundField DataField="DocumentDescription" HeaderText="Description" NullDisplayText="—" />
                     <asp:BoundField DataField="FileName" HeaderText="File name" />
                     <asp:BoundField DataField="UploadedDate" HeaderText="Upload date" DataFormatString="{0:dd MMM yyyy HH:mm}" />
                     <asp:BoundField DataField="UploadedBy" HeaderText="Uploaded by" />
@@ -338,18 +333,21 @@
                                 </asp:HyperLink>
                                 <asp:LinkButton runat="server" CssClass="icon-action" CommandName="EditDocument"
                                     CommandArgument='<%# Eval("DocumentId") %>' CausesValidation="false"
-                                    ToolTip="Edit document details" aria-label="Edit document details">
+                                    ToolTip="Edit document details" aria-label="Edit document details"
+                                    Visible='<%# CanEditTenderDocuments %>'>
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>
                                 </asp:LinkButton>
                                 <asp:LinkButton runat="server" CssClass="icon-action" CommandName="ReplaceDocument"
                                     CommandArgument='<%# Eval("DocumentId") %>' CausesValidation="false"
-                                    ToolTip="Re-upload document" aria-label="Re-upload document">
+                                    ToolTip="Replace document" aria-label="Replace document"
+                                    Visible='<%# CanEditTenderDocuments %>'>
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" /></svg>
                                 </asp:LinkButton>
                                 <asp:LinkButton runat="server" CssClass="icon-action danger" CommandName="DeleteDocument"
                                     CommandArgument='<%# Eval("DocumentId") %>' CausesValidation="false"
                                     ToolTip="Delete document" aria-label="Delete document"
-                                    OnClientClick="return confirm('Delete this document and its stored file? This cannot be undone.');">
+                                    Visible='<%# CanEditTenderDocuments %>'
+                                    OnClientClick="return confirm('Remove this document from the current list? Its file will remain in version history.');">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" /></svg>
                                 </asp:LinkButton>
                             </div>
@@ -358,8 +356,25 @@
                 </Columns>
             </asp:GridView>
         </div>
-        <asp:Panel ID="DocumentTypesMissingPanel" runat="server" CssClass="message" Visible="false">
-            No active document types are configured. Add or activate types in <a href="AdminMasterData.aspx">Master Management</a>, then refresh the document types.
+        <asp:Panel ID="DocumentVersionHistoryPanel" runat="server" CssClass="card" Visible="false">
+            <h3>Previous document versions</h3>
+            <div class="table-wrap">
+                <asp:GridView ID="DocumentVersionHistoryGrid" runat="server" AutoGenerateColumns="false"
+                    GridLines="None" CssClass="compact-grid" EmptyDataText="No prior document versions are recorded.">
+                    <Columns>
+                        <asp:BoundField DataField="DocumentName" HeaderText="Document" />
+                        <asp:BoundField DataField="DocumentRevision" HeaderText="Revision" />
+                        <asp:BoundField DataField="FileName" HeaderText="Filename" />
+                        <asp:BoundField DataField="UploadedBy" HeaderText="Uploaded by" />
+                        <asp:BoundField DataField="UploadedDate" HeaderText="Uploaded" DataFormatString="{0:dd MMM yyyy HH:mm}" />
+                        <asp:BoundField DataField="ActionName" HeaderText="Version action" />
+                        <asp:BoundField DataField="ActionBy" HeaderText="Recorded by" />
+                        <asp:BoundField DataField="ActionAtUtc" HeaderText="Recorded" DataFormatString="{0:dd MMM yyyy HH:mm}" />
+                        <asp:HyperLinkField DataTextField="FileName" DataNavigateUrlFields="FileHistoryId"
+                            DataNavigateUrlFormatString="DocumentDownload.aspx?fileHistoryId={0}" HeaderText="Download previous version" />
+                    </Columns>
+                </asp:GridView>
+            </div>
         </asp:Panel>
         <asp:Panel ID="DocumentFormPanel" runat="server" CssClass="document-editor" Visible="false">
             <asp:HiddenField ID="EditingDocumentId" runat="server" />
@@ -374,23 +389,20 @@
             </div>
             <div class="row document-form-fields">
                 <div class="field">
-                    <asp:Label runat="server" AssociatedControlID="DocumentTypeSelect">Document type</asp:Label>
-                    <asp:DropDownList ID="DocumentTypeSelect" runat="server" />
-                    <asp:RequiredFieldValidator runat="server" ControlToValidate="DocumentTypeSelect"
-                        InitialValue="" ValidationGroup="TenderDocument" CssClass="validation"
-                        ErrorMessage="Select an active document type." />
-                </div>
-                <div class="field">
-                    <asp:Label runat="server" AssociatedControlID="DocumentNameText">Document name</asp:Label>
+                    <asp:Label runat="server" AssociatedControlID="DocumentNameText">Document title</asp:Label>
                     <asp:TextBox ID="DocumentNameText" runat="server" MaxLength="250" />
                     <asp:RequiredFieldValidator runat="server" ControlToValidate="DocumentNameText"
-                        ValidationGroup="TenderDocument" CssClass="validation" ErrorMessage="Document name is required." />
+                        ValidationGroup="TenderDocument" CssClass="validation" ErrorMessage="Document title is required." />
                 </div>
                 <asp:Panel ID="DocumentFilePanel" runat="server" CssClass="field document-file-field">
                     <asp:Label runat="server" AssociatedControlID="DocumentFile">Document file</asp:Label>
-                    <asp:FileUpload ID="DocumentFile" runat="server" />
-                    <span class="help">PDF, Office documents, JPEG, or PNG; maximum 10 MB per document.</span>
+                    <asp:FileUpload ID="DocumentFile" runat="server" AllowMultiple="true" />
+                    <span class="help">Add one or more PDF, Office, JPEG, or PNG files; maximum 10 MB per file.</span>
                 </asp:Panel>
+            </div>
+            <div class="field">
+                <asp:Label runat="server" AssociatedControlID="DocumentDescriptionText">Description <span class="muted">(optional)</span></asp:Label>
+                <asp:TextBox ID="DocumentDescriptionText" runat="server" TextMode="MultiLine" Rows="2" MaxLength="2000" />
             </div>
             <div class="field">
                 <asp:Label runat="server" AssociatedControlID="DocumentRemarksText">Remarks <span class="muted">(optional)</span></asp:Label>

@@ -219,7 +219,11 @@
             </div>
             <div class="field"><label for="ShortfallRemarksText">Shortfall request remarks</label>
                 <asp:TextBox ID="ShortfallRemarksText" runat="server" TextMode="MultiLine" MaxLength="2000" Rows="2" /></div>
-            <asp:Button ID="CreateShortfallButton" runat="server" Text="Submit shortfall for JE approval"
+            <div class="field"><label for="ShortfallDeadlineText">Contractor submission deadline (IST)</label>
+                <asp:TextBox ID="ShortfallDeadlineText" runat="server" TextMode="DateTimeLocal" />
+                <span class="help">The deadline must be at least three days from now.</span>
+            </div>
+            <asp:Button ID="CreateShortfallButton" runat="server" Text="Issue shortfall notice to contractor"
                 OnClick="CreateShortfallButton_Click" />
         </asp:Panel>
         <asp:Panel ID="InternalRemarkPanel" runat="server" CssClass="card" Visible="false">

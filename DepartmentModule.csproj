@@ -147,6 +147,7 @@
     <Content Include="Uploads\web.config" />
     <Content Include="SMC_TENDER_DATABASE.sql" />
     <Content Include="Migrations\TenderDatabaseChanges.sql" />
+    <Content Include="Migrations\TenderWorkflowRestructure.sql" />
     <Content Include="README.md" />
   </ItemGroup>
   <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
