@@ -1754,11 +1754,7 @@ namespace DepartmentModule.Pages
                 TenderFinalizedWorkflowService.Transition(TenderId, CurrentUserId, CurrentRoleId,
                     CurrentRoleCode, CurrentDepartmentId, stageName, newStatus, remarks,
                     shortfallId, permission, Request.UserHostAddress, action);
-                string destination = stageName == "Final_Cell_InitialTenderDocumentVerification" &&
-                    newStatus == "Submitted"
-                    ? "~/Pages/TenderDetails.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture) +
-                        "&workflowForwarded=1"
-                    : "~/Pages/TenderWorkflow.aspx?id=" + TenderId.ToString(CultureInfo.InvariantCulture);
+                string destination = "~/Pages/TenderWorkflow.aspx";
                 Response.Redirect(destination, false);
                 Context.ApplicationInstance.CompleteRequest();
             }
