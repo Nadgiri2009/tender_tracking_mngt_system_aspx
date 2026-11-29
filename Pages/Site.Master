@@ -141,8 +141,12 @@
                     desktopToggle.setAttribute("title", isMobileSidebar()
                         ? "Close navigation menu"
                         : (isOpen ? "Collapse sidebar" : "Expand sidebar"));
+                    window.sessionStorage.setItem("smc-sidebar-open", isOpen ? "open" : "closed");
                 }
 
+                var savedSidebarState = window.sessionStorage.getItem("smc-sidebar-open");
+                setSidebarOpen(savedSidebarState === "open" ||
+                    (savedSidebarState !== "closed" && !isMobileSidebar()));
                 toggle.addEventListener("click", function () {
                     setSidebarOpen(!isSidebarOpen());
                 });
@@ -150,20 +154,13 @@
                     setSidebarOpen(isMobileSidebar() ? false : !isSidebarOpen());
                 });
                 scrim.addEventListener("click", function () { setSidebarOpen(false); });
-                sidebar.addEventListener("click", function (event) {
-                    if (isMobileSidebar() && event.target.closest("a")) setSidebarOpen(false);
-                });
                 document.addEventListener("keydown", function (event) {
                     if (event.key === "Escape" && isSidebarOpen()) setSidebarOpen(false);
                 });
                 window.addEventListener("resize", function () {
-                    if (isMobileSidebar()) {
-                        appLayout.classList.remove("sidebar-collapsed");
-                    } else {
-                        document.body.classList.remove("sidebar-open");
-                    }
-                    toggle.setAttribute("aria-expanded", isSidebarOpen() ? "true" : "false");
-                    desktopToggle.setAttribute("aria-expanded", isSidebarOpen() ? "true" : "false");
+                    savedSidebarState = window.sessionStorage.getItem("smc-sidebar-open");
+                    setSidebarOpen(savedSidebarState === "open" ||
+                        (savedSidebarState !== "closed" && !isMobileSidebar()));
                 });
             }());
 

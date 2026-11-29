@@ -343,6 +343,10 @@ table.compact-grid td textarea { min-height: 2.7rem; height: 2.7rem; resize: ver
 .application-list-filters { margin-bottom: .75rem; }
 .application-list-filters .field { min-width: min(230px, 100%); margin-bottom: .4rem; }
 .application-list-filters input, .application-list-filters select { padding: .5rem .65rem; border-radius: 9px; }
+table.tenders-grid th.grid-serial-cell, table.tenders-grid td.grid-serial-cell {
+    width: 3.25rem; min-width: 3.25rem; max-width: 3.25rem;
+    padding-right: .25rem; padding-left: .25rem;
+}
 .grid-serial-cell { width: 4.5rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-action-input-icon { display: inline-block; width: 2.25rem; height: 2.25rem; overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: 9px; background-color: #fff; background-position: center; background-repeat: no-repeat; background-size: 1.1rem; color: transparent; cursor: pointer; vertical-align: middle; }
 .row-action-input-icon.danger { border-color: #efc3c0; }
@@ -359,6 +363,7 @@ table.compact-grid td textarea { min-height: 2.7rem; height: 2.7rem; resize: ver
 .document-file-field { min-width: 250px; }
 .document-form-footer { justify-content: flex-start; flex-wrap: wrap; }
 .upload-status { display: inline-flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .85rem; }
+.upload-status[hidden] { display: none; }
 .upload-status:before { width: .9rem; height: .9rem; border: 2px solid #d6c6d9; border-top-color: var(--purple); border-radius: 50%; content: ""; animation: document-spin .8s linear infinite; }
 @keyframes document-spin { to { transform: rotate(360deg); } }
 

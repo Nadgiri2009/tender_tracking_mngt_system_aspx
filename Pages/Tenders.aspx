@@ -8,37 +8,31 @@
     <asp:Literal ID="Message" runat="server" />
     <section class="card">
         <div class="row">
-            <div class="field"><label for="TenderNumberText">Tender number</label><asp:TextBox ID="TenderNumberText" runat="server" MaxLength="50" /></div>
-            <div class="field"><label for="TenderTitleText">Tender title</label><asp:TextBox ID="TenderTitleText" runat="server" MaxLength="150" /></div>
-            <div class="field"><label for="StatusFilter">Status</label><asp:DropDownList ID="StatusFilter" runat="server" /></div>
-            <div class="field"><label for="CategoryFilter">Category</label><asp:DropDownList ID="CategoryFilter" runat="server" /></div>
-            <div class="field"><label for="DepartmentFilter">Department</label><asp:DropDownList ID="DepartmentFilter" runat="server" /></div>
-            <div class="field"><label for="WorkflowStageFilter">Workflow stage</label><asp:DropDownList ID="WorkflowStageFilter" runat="server" /></div>
+            <div class="field"><label for="StatusFilter">Tender status</label><asp:DropDownList ID="StatusFilter" runat="server" /></div>
             <div class="field"><label for="AssignedOfficerFilter">Assigned officer</label><asp:DropDownList ID="AssignedOfficerFilter" runat="server" /></div>
-            <div class="field"><label for="PendingTaskFilter">Pending tasks</label><asp:DropDownList ID="PendingTaskFilter" runat="server">
-                <asp:ListItem Text="All tasks" Value="" /><asp:ListItem Text="Has pending task" Value="pending" />
-                <asp:ListItem Text="No pending task" Value="none" />
-            </asp:DropDownList></div>
+            <div class="field"><label for="DepartmentFilter">Department</label><asp:DropDownList ID="DepartmentFilter" runat="server" /></div>
+            <div class="field"><label for="DateFrom">Date from</label><asp:TextBox ID="DateFrom" runat="server" TextMode="Date" /></div>
+            <div class="field"><label for="DateTo">Date to</label><asp:TextBox ID="DateTo" runat="server" TextMode="Date" /></div>
             <div class="field"><label for="PublicationStatusFilter">Publication status</label><asp:DropDownList ID="PublicationStatusFilter" runat="server">
                 <asp:ListItem Text="All publication states" Value="" /><asp:ListItem Text="Not published" Value="Not published" />
                 <asp:ListItem Text="Scheduled" Value="Scheduled" /><asp:ListItem Text="Active" Value="Active" />
                 <asp:ListItem Text="Closed" Value="Closed" /><asp:ListItem Text="Published" Value="Published" />
             </asp:DropDownList></div>
-            <div class="field"><label for="DateFrom">Created from</label><asp:TextBox ID="DateFrom" runat="server" TextMode="Date" /></div>
-            <div class="field"><label for="DateTo">Created to</label><asp:TextBox ID="DateTo" runat="server" TextMode="Date" /></div>
-            <div class="field"><label for="DeadlineFrom">Closing date from</label><asp:TextBox ID="DeadlineFrom" runat="server" TextMode="Date" /></div>
-            <div class="field"><label for="DeadlineTo">Closing date to</label><asp:TextBox ID="DeadlineTo" runat="server" TextMode="Date" /></div>
             <asp:Button ID="FilterButton" runat="server" Text="Apply filters" CssClass="button" OnClick="FilterButton_Click" />
             <asp:Button ID="ClearFiltersButton" runat="server" Text="Clear filters" CssClass="button secondary"
                 OnClick="ClearFiltersButton_Click" CausesValidation="false" />
         </div>
         <div class="table-wrap">
             <asp:GridView ID="TenderGrid" runat="server" AutoGenerateColumns="false" AllowPaging="true" AllowCustomPaging="true" AllowSorting="true"
-                CssClass="compact-grid"
-                PageSize="10" GridLines="None" EmptyDataText="No tenders match your filters."
+                CssClass="compact-grid tenders-grid"
+                PageSize="25" GridLines="None" EmptyDataText="No tenders match your filters."
                 OnPageIndexChanging="TenderGrid_PageIndexChanging" OnSorting="TenderGrid_Sorting">
                 <Columns>
-                    <asp:TemplateField HeaderText="Sr. No."><ItemTemplate><%# TenderSerialNumber(Container.DataItemIndex) %></ItemTemplate></asp:TemplateField>
+                    <asp:TemplateField HeaderText="Sr. No.">
+                        <HeaderStyle CssClass="grid-serial-cell" />
+                        <ItemStyle CssClass="grid-serial-cell" />
+                        <ItemTemplate><%# TenderSerialNumber(Container.DataItemIndex) %></ItemTemplate>
+                    </asp:TemplateField>
                     <asp:HyperLinkField DataTextField="TenderNumber" DataNavigateUrlFields="TenderId" DataNavigateUrlFormatString="TenderDetails.aspx?id={0}" HeaderText="Tender No." SortExpression="TenderNumber" />
                     <asp:HyperLinkField DataTextField="Title" DataNavigateUrlFields="TenderId" DataNavigateUrlFormatString="TenderDetails.aspx?id={0}" HeaderText="Title" SortExpression="Title" />
                     <asp:BoundField DataField="TenderCategory" HeaderText="Category" />
@@ -63,6 +57,6 @@
                 </Columns>
             </asp:GridView>
         </div>
-        <div class="pagination"><asp:Literal ID="PageSummary" runat="server" /><span>Page size: 10</span></div>
+        <div class="pagination"><asp:Literal ID="PageSummary" runat="server" /><span>Page size: 25</span></div>
     </section>
 </asp:Content>

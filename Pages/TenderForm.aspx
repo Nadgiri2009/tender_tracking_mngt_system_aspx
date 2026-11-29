@@ -288,8 +288,8 @@
         </asp:Panel>
 
         <div class="tender-wizard-panel" data-wizard-step="2" hidden="hidden">
-            <h2>Technical document verification and approval checklist</h2>
-            <p class="muted">Review the tender documents uploaded in Step 1. Authorized verifying officers can record a decision and remarks for each file.</p>
+            <h2>Technical details and approval checklist</h2>
+            <p class="muted">Record the applicable administrative and technical approval details. Tender Cell manages tender document uploads and verification.</p>
             <asp:Panel ID="TechnicalDocumentVerificationPanel" runat="server" CssClass="technical-document-verification" Visible="false">
                 <h3>Tender document verification</h3>
                 <div class="table-wrap">
@@ -446,8 +446,6 @@
                 <span id="ReviewPublicationWindow"><asp:Literal ID="ReviewPublicationWindowText" runat="server" /></span>
             </div>
             <p class="help">Important dates are managed by Tender Cell.</p>
-            <progress id="RequirementDocumentUploadProgress" max="100" hidden="hidden"></progress>
-            <p id="RequirementDocumentUploadStatus" class="upload-status" role="status" aria-live="polite" hidden="hidden"></p>
             <div class="tender-wizard-actions">
                 <button type="button" class="button secondary" onclick="showTenderWizardStep(1, true);">
                     Edit details
@@ -954,8 +952,6 @@
                 var review = document.getElementById("TenderReviewSummary");
                 if (review) renderTenderReviewSummary(review, {
                     form: wizard,
-                    selectedRequirementFiles: selectedRequirementFiles,
-                    requirementDocumentsAreComplete: requirementDocumentsAreComplete,
                     boundaryField: boundaryField,
                     lineBoundaryField: lineBoundaryField
                 });
@@ -985,18 +981,6 @@
                 }
                 if (stepField) stepField.value = "4";
                 button.setAttribute("aria-busy", "true");
-                var uploadProgress = document.getElementById("RequirementDocumentUploadProgress");
-                var uploadStatus = document.getElementById("RequirementDocumentUploadStatus");
-                if (uploadProgress) {
-                    uploadProgress.hidden = false;
-                    uploadProgress.removeAttribute("value");
-                }
-                if (uploadStatus) {
-                    uploadStatus.hidden = false;
-                    uploadStatus.textContent = "Saving the tender and selected documents. Please wait.";
-                }
-                selectedRequirementFiles.forEach(function (item) { item.status = "Uploading…"; });
-                renderRequirementUploads();
                 return true;
             };
             wizard.addEventListener("input", function () {
@@ -1884,8 +1868,7 @@
                     ["Budgeting Financial Year", "FinancialYearSelect"],
                     ["Estimated tender value", "AmountText"]
                 ] },
-                { number: 4, title: "Tender Documents", step: "1", documents: true },
-                { number: 5, title: "GIS / Project Location", step: "3", fields: [
+                { number: 4, title: "GIS / Project Location", step: "3", fields: [
                     ["Project location", "LocationNameText"], ["Latitude", "LatitudeText"],
                     ["Longitude", "LongitudeText"]
                 ], files: [["GIS / site image", "GisImageUpload", "CurrentGisImageLink"]] }
@@ -1911,26 +1894,6 @@
                 return "<div class='tender-review-row'><dt>" + escapeTenderReviewText(entry[0]) +
                     "</dt><dd>" + escapeTenderReviewText(fileName || "Not uploaded") + "</dd></div>";
             }
-            function documentRows() {
-                var rows = [];
-                var grid = form.querySelector("[id$='RequirementDocumentsGrid']");
-                if (grid) Array.prototype.forEach.call(grid.querySelectorAll("tr"), function (row) {
-                    var cells = row.querySelectorAll("td");
-                    if (cells.length >= 4)
-                        rows.push("<div class='tender-review-row'><dt>" +
-                            escapeTenderReviewText(cells[1].textContent.trim()) + "</dt><dd>" +
-                            escapeTenderReviewText(cells[0].textContent.trim() + " · " +
-                                cells[2].textContent.trim() + " · " + cells[3].textContent.trim()) +
-                            "</dd></div>");
-                });
-                state.selectedRequirementFiles.forEach(function (item) {
-                    rows.push("<div class='tender-review-row'><dt>" +
-                        escapeTenderReviewText(item.category || "Uncategorized") + "</dt><dd>" +
-                        escapeTenderReviewText(item.file.name + " · Attached") + "</dd></div>");
-                });
-                return rows.length ? rows.join("") :
-                    "<div class='tender-review-row'><dt>Documents</dt><dd>Not uploaded</dd></div>";
-            }
             function groupComplete(group) {
                 if (group.number === 1)
                     return form.querySelector("[id$='TitleText']").value.trim().length > 0 &&
@@ -1947,7 +1910,6 @@
                 if (group.number === 3)
                     return !!form.querySelector("[id$='FinancialYearSelect']").value &&
                         Number(form.querySelector("[id$='AmountText']").value) > 0;
-                if (group.number === 4) return state.requirementDocumentsAreComplete();
                 var latitude = form.querySelector("[id$='LatitudeText']");
                 var longitude = form.querySelector("[id$='LongitudeText']");
                 return !!form.querySelector("[id$='LocationNameText']").value.trim() ||
@@ -1958,8 +1920,7 @@
             var groupMarkup = groups.map(function (group) {
                 var rows = (group.fields || []).map(fieldRow);
                 (group.files || []).forEach(function (entry) { rows.push(fileRow(entry)); });
-                if (group.documents) rows.push(documentRows());
-                if (group.number === 5) {
+                if (group.number === 4) {
                     var selectedArea = document.getElementById("TenderGisAreaSummary");
                     if (selectedArea && !selectedArea.hidden)
                         rows.push("<div class='tender-review-row'><dt>Selected area</dt><dd>" +

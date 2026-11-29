@@ -9,11 +9,12 @@ namespace DepartmentModule.Pages
 {
     public partial class Tenders : ModulePage
     {
+        private const int PageSize = 25;
+
         protected HyperLink NewTenderLink;
         protected Literal Message;
-        protected TextBox TenderNumberText, TenderTitleText, DateFrom, DateTo, DeadlineFrom, DeadlineTo;
-        protected DropDownList StatusFilter, CategoryFilter, DepartmentFilter, WorkflowStageFilter,
-            AssignedOfficerFilter, PendingTaskFilter, PublicationStatusFilter;
+        protected TextBox DateFrom, DateTo;
+        protected DropDownList StatusFilter, DepartmentFilter, AssignedOfficerFilter, PublicationStatusFilter;
         protected Button FilterButton, ClearFiltersButton;
         protected GridView TenderGrid;
         protected Literal PageSummary;
@@ -92,20 +93,6 @@ namespace DepartmentModule.Pages
                     }
                 }
 
-                using (SqlCommand command = new SqlCommand(
-                    @"SELECT DISTINCT COALESCE(TenderCategory,N'Uncategorized') AS TenderCategory
-                      FROM dbo.Tender WHERE IsDeleted=0 ORDER BY TenderCategory;", connection))
-                using (SqlDataReader reader = command.ExecuteReader())
-                {
-                    CategoryFilter.Items.Clear();
-                    CategoryFilter.Items.Add(new ListItem("All categories", ""));
-                    while (reader.Read())
-                    {
-                        string category = reader.GetString(0);
-                        CategoryFilter.Items.Add(new ListItem(category, category));
-                    }
-                }
-
                 using (SqlCommand command = new SqlCommand("SELECT DepartmentId, DepartmentName FROM dbo.Departments WHERE IsActive=1 ORDER BY DepartmentName;", connection))
                 {
                     using (SqlDataReader reader = command.ExecuteReader())
@@ -114,20 +101,6 @@ namespace DepartmentModule.Pages
                         DepartmentFilter.Items.Add(new ListItem("All departments", ""));
                         while (reader.Read())
                             DepartmentFilter.Items.Add(new ListItem(reader.GetString(1), reader.GetInt32(0).ToString(CultureInfo.InvariantCulture)));
-                    }
-                }
-
-                using (SqlCommand command = new SqlCommand(
-                    @"SELECT DISTINCT StageName FROM dbo.WorkflowStages
-                      WHERE WorkflowVersion=2 AND IsActive=1 ORDER BY StageName;", connection))
-                using (SqlDataReader reader = command.ExecuteReader())
-                {
-                    WorkflowStageFilter.Items.Clear();
-                    WorkflowStageFilter.Items.Add(new ListItem("All workflow stages", ""));
-                    while (reader.Read())
-                    {
-                        string stageName = reader.GetString(0);
-                        WorkflowStageFilter.Items.Add(new ListItem(stageName, stageName));
                     }
                 }
 
@@ -194,9 +167,7 @@ namespace DepartmentModule.Pages
             string statusBucket = TenderStatusBuckets.Predicate(StatusFilter.SelectedValue);
             object createdFrom;
             object createdTo;
-            object deadlineFrom;
-            object deadlineTo;
-            if (!TryGetDateFilters(out createdFrom, out createdTo, out deadlineFrom, out deadlineTo))
+            if (!TryGetDateFilters(out createdFrom, out createdTo))
             {
                 TenderGrid.DataSource = null;
                 TenderGrid.DataBind();
@@ -239,24 +210,13 @@ namespace DepartmentModule.Pages
                                    END AS PublicationStatus
                                ) publication
                                WHERE t.IsDeleted=0
-                               AND (@TenderNumber=N'' OR t.TenderNumber LIKE @TenderNumberPattern)
-                               AND (@TenderTitle=N'' OR t.Title LIKE @TenderTitlePattern)
                                AND (@Status=N'' OR t.CurrentStatus=@Status" +
                                (statusBucket == null ? String.Empty : " OR (" + statusBucket + ")") +
                                @")
-                               AND (@Category=N'' OR (@Category=N'Uncategorized' AND t.TenderCategory IS NULL)
-                                    OR t.TenderCategory=@Category)
                                AND (@CreatedFrom IS NULL OR t.CreatedDate>=@CreatedFrom)
                                AND (@CreatedTo IS NULL OR t.CreatedDate<DATEADD(DAY,1,@CreatedTo))
-                               AND (@DeadlineFrom IS NULL OR COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)>=@DeadlineFrom)
-                               AND (@DeadlineTo IS NULL OR COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)<DATEADD(DAY,1,@DeadlineTo))
                                AND (@DepartmentId=0 OR t.DepartmentId=@DepartmentId)
-                               AND (@WorkflowStage=N'' OR currentWork.StageName=@WorkflowStage)
                                AND (@AssignedOfficerId=0 OR currentWork.AssignedUserId=@AssignedOfficerId)
-                               AND (@PendingTask=N'' OR
-                                    (@PendingTask=N'pending' AND currentWork.StageName IS NOT NULL AND t.WorkflowVersion=2)
-                                    OR (@PendingTask=N'none' AND
-                                        (currentWork.StageName IS NULL OR t.WorkflowVersion<>2)))
                                AND (@PublicationStatus=N'' OR publication.PublicationStatus=@PublicationStatus)" +
                                ownerFilter + workflowScope;
             try
@@ -266,12 +226,12 @@ namespace DepartmentModule.Pages
                     int count;
                     using (SqlCommand countCommand = new SqlCommand("SELECT COUNT(*) " + filter, connection))
                     {
-                        AddFilterParameters(countCommand, createdFrom, createdTo, deadlineFrom, deadlineTo);
+                        AddFilterParameters(countCommand, createdFrom, createdTo);
                         AddOwnerParameter(countCommand);
                         AddWorkflowScopeParameters(countCommand);
                         count = Convert.ToInt32(countCommand.ExecuteScalar());
                     }
-                    int pages = Math.Max(1, (int)Math.Ceiling(count / 10.0));
+                    int pages = Math.Max(1, (int)Math.Ceiling(count / (double)PageSize));
                     if (page > pages) { TenderGrid.PageIndex = pages - 1; page = pages; }
                     TenderGrid.VirtualItemCount = count;
                     using (SqlCommand listCommand = new SqlCommand(
@@ -285,26 +245,6 @@ namespace DepartmentModule.Pages
                                  currentWork.StageName AS PendingStage,
                                  currentWork.AssignedRoleId,currentWork.AssignedUserId,
                                  currentWork.DepartmentId AS AssignedDepartmentId,
-                                 (SELECT COUNT(DISTINCT COALESCE(dt.TypeName,doc.DocumentType))
-                                  FROM dbo.TenderDocuments doc
-                                  LEFT JOIN dbo.DocumentTypes dt ON dt.DocumentTypeId=doc.DocumentTypeId
-                                  WHERE doc.TenderId=t.TenderId AND doc.IsDeleted=0
-                                    AND COALESCE(dt.TypeName,doc.DocumentType) IN
-                                        (N'Scope of Work',N'Technical Requirements',N'Financial Requirements')) AS RequiredDocumentCount,
-                                 (SELECT COUNT(*)
-                                  FROM dbo.TenderDocuments doc
-                                  OUTER APPLY
-                                  (
-                                      SELECT TOP (1) h.VerificationStatus
-                                      FROM dbo.TenderRequirementVerificationHistory h
-                                      WHERE h.TenderId=doc.TenderId AND h.DocumentId=doc.DocumentId
-                                        AND h.ReviewStage=N'JE' AND h.DocumentRevision=doc.DocumentRevision
-                                      ORDER BY h.ReviewedAtUtc DESC,h.VerificationHistoryId DESC
-                                  ) latest
-                                  WHERE doc.TenderId=t.TenderId AND doc.IsDeleted=0
-                                    AND COALESCE(latest.VerificationStatus,
-                                        CASE WHEN doc.VerifiedAtUtc IS NOT NULL THEN doc.VerificationStatus END,
-                                        N'Pending')<>N'Verified') AS UnverifiedDocumentCount,
                                  (SELECT COUNT(*) FROM dbo.BOQ boq WHERE boq.TenderId=t.TenderId) AS BoqCount,
                                  CAST(CASE WHEN EXISTS
                                      (SELECT 1 FROM dbo.TenderGisLocations gis WHERE gis.TenderId=t.TenderId
@@ -312,12 +252,14 @@ namespace DepartmentModule.Pages
                                          OR (gis.BoundaryLineGeometryJson IS NOT NULL AND
                                              ISJSON(gis.BoundaryLineGeometryJson)=1)))
                                      THEN 1 ELSE 0 END AS bit) AS HasGisLocation " + filter +
-                        " ORDER BY " + orderColumn + " " + orderDirection + " OFFSET @Offset ROWS FETCH NEXT 10 ROWS ONLY;", connection))
+                        " ORDER BY " + orderColumn + " " + orderDirection +
+                        " OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;", connection))
                     {
-                        AddFilterParameters(listCommand, createdFrom, createdTo, deadlineFrom, deadlineTo);
+                        AddFilterParameters(listCommand, createdFrom, createdTo);
                         AddOwnerParameter(listCommand);
                         AddWorkflowScopeParameters(listCommand);
-                        ModuleDb.AddParameter(listCommand, "@Offset", SqlDbType.Int, (page - 1) * 10);
+                        ModuleDb.AddParameter(listCommand, "@Offset", SqlDbType.Int, (page - 1) * PageSize);
+                        ModuleDb.AddParameter(listCommand, "@PageSize", SqlDbType.Int, PageSize);
                         using (SqlDataAdapter adapter = new SqlDataAdapter(listCommand))
                         {
                             DataTable table = new DataTable();
@@ -337,29 +279,17 @@ namespace DepartmentModule.Pages
             }
         }
 
-        private void AddFilterParameters(SqlCommand command, object createdFrom, object createdTo,
-            object deadlineFrom, object deadlineTo)
+        private void AddFilterParameters(SqlCommand command, object createdFrom, object createdTo)
         {
-            string number = TenderNumberText.Text == null ? String.Empty : TenderNumberText.Text.Trim();
-            string title = TenderTitleText.Text == null ? String.Empty : TenderTitleText.Text.Trim();
-            AddFilterText(command, "@TenderNumber", number, 50);
-            AddFilterText(command, "@TenderNumberPattern", "%" + number + "%", 52);
-            AddFilterText(command, "@TenderTitle", title, 150);
-            AddFilterText(command, "@TenderTitlePattern", "%" + title + "%", 152);
             AddFilterText(command, "@Status", StatusFilter.SelectedValue, 50);
-            AddFilterText(command, "@Category", CategoryFilter.SelectedValue, 50);
             ModuleDb.AddParameter(command, "@CreatedFrom", SqlDbType.Date, createdFrom);
             ModuleDb.AddParameter(command, "@CreatedTo", SqlDbType.Date, createdTo);
-            ModuleDb.AddParameter(command, "@DeadlineFrom", SqlDbType.Date, deadlineFrom);
-            ModuleDb.AddParameter(command, "@DeadlineTo", SqlDbType.Date, deadlineTo);
             int departmentId;
             ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
                 Int32.TryParse(DepartmentFilter.SelectedValue, out departmentId) ? departmentId : 0);
-            AddFilterText(command, "@WorkflowStage", WorkflowStageFilter.SelectedValue, 100);
             int assignedOfficerId;
             ModuleDb.AddParameter(command, "@AssignedOfficerId", SqlDbType.Int,
                 Int32.TryParse(AssignedOfficerFilter.SelectedValue, out assignedOfficerId) ? assignedOfficerId : 0);
-            AddFilterText(command, "@PendingTask", PendingTaskFilter.SelectedValue, 10);
             AddFilterText(command, "@PublicationStatus", PublicationStatusFilter.SelectedValue, 30);
         }
 
@@ -369,13 +299,9 @@ namespace DepartmentModule.Pages
                 String.IsNullOrWhiteSpace(value) ? String.Empty : value.Trim(), size);
         }
 
-        private bool TryGetDateFilters(out object createdFrom, out object createdTo,
-            out object deadlineFrom, out object deadlineTo)
+        private bool TryGetDateFilters(out object createdFrom, out object createdTo)
         {
-            deadlineFrom = null;
-            deadlineTo = null;
-            if (!TryParseDateRange(DateFrom.Text, DateTo.Text, "creation", out createdFrom, out createdTo) ||
-                !TryParseDateRange(DeadlineFrom.Text, DeadlineTo.Text, "closing", out deadlineFrom, out deadlineTo))
+            if (!TryParseDateRange(DateFrom.Text, DateTo.Text, "creation", out createdFrom, out createdTo))
                 return false;
             Message.Text = String.Empty;
             return true;
@@ -448,13 +374,7 @@ namespace DepartmentModule.Pages
                 string url = task.GetUrl(Convert.ToInt32(row["TenderId"], CultureInfo.InvariantCulture));
                 if (String.Equals(task.StageName, "Final_JE_SubmitTender", StringComparison.Ordinal))
                 {
-                    if (Convert.ToInt32(row["RequiredDocumentCount"], CultureInfo.InvariantCulture) < 3 ||
-                        Convert.ToInt32(row["UnverifiedDocumentCount"], CultureInfo.InvariantCulture) > 0)
-                    {
-                        label = "Documents";
-                        url = "~/Pages/TenderDetails.aspx?id=" + row["TenderId"] + "#tender-documents-section";
-                    }
-                    else if (Convert.ToInt32(row["BoqCount"], CultureInfo.InvariantCulture) == 0)
+                    if (Convert.ToInt32(row["BoqCount"], CultureInfo.InvariantCulture) == 0)
                     {
                         label = "BOQ";
                         url = "~/Pages/TenderDetails.aspx?id=" + row["TenderId"] + "#tender-boq-section";
@@ -500,19 +420,12 @@ namespace DepartmentModule.Pages
 
         protected void ClearFiltersButton_Click(object sender, EventArgs e)
         {
-            TenderNumberText.Text = String.Empty;
-            TenderTitleText.Text = String.Empty;
             StatusFilter.SelectedIndex = 0;
-            CategoryFilter.SelectedIndex = 0;
             DepartmentFilter.SelectedIndex = 0;
-            WorkflowStageFilter.SelectedIndex = 0;
             AssignedOfficerFilter.SelectedIndex = 0;
-            PendingTaskFilter.SelectedIndex = 0;
             PublicationStatusFilter.SelectedIndex = 0;
             DateFrom.Text = String.Empty;
             DateTo.Text = String.Empty;
-            DeadlineFrom.Text = String.Empty;
-            DeadlineTo.Text = String.Empty;
             TenderGrid.PageIndex = 0;
             BindTenders();
         }

@@ -107,7 +107,7 @@ namespace DepartmentModule.Pages
             AddLink(tenderSection, "All Tenders", "~/Pages/Tenders.aspx", "tender");
             AddLink(tenderSection, "Create New Tender", "~/Pages/TenderForm.aspx", "add");
 
-            HtmlGenericControl more = AddExpandableGroup(navigation, "More / Administration",
+            HtmlGenericControl more = AddExpandableGroup(navigation, "Administration",
                 IsCurrentRouteAny("~/Pages/AdminDepartments.aspx", "~/Pages/AdminMasterData.aspx",
                     "~/Pages/AdminUsers.aspx", "~/Pages/AdminRoles.aspx", "~/Pages/Approvals.aspx",
                     "~/Pages/Applications.aspx", "~/Pages/ApplicationDetails.aspx",
