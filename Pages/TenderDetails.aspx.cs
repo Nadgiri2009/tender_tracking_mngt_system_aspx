@@ -78,6 +78,7 @@ namespace DepartmentModule.Pages
         protected Image GisImagePreview;
         private int TenderId { get { return QueryId("id"); } }
         private string TenderStatus { get; set; }
+        private DateTime TenderCreatedAt { get; set; }
         private int TenderDepartmentId { get; set; }
         private bool IsFinalWorkflow { get; set; }
         private bool IsDraft { get; set; }
@@ -368,7 +369,8 @@ namespace DepartmentModule.Pages
                             ExtensionCount.Text = Convert.ToString(reader["ApprovedExtensionCount"], CultureInfo.InvariantCulture) + " of 3";
                             IsPublicationWindowOpen = Convert.ToBoolean(reader["IsBidWindowOpen"], CultureInfo.InvariantCulture);
                             CreatedBy.Text = ModuleDb.Html(reader["FullName"]);
-                            CreatedDate.Text = Convert.ToDateTime(reader["CreatedDate"]).ToString("dd MMM yyyy", CultureInfo.CurrentCulture);
+                            TenderCreatedAt = Convert.ToDateTime(reader["CreatedDate"], CultureInfo.InvariantCulture);
+                            CreatedDate.Text = TenderCreatedAt.ToString("dd MMM yyyy", CultureInfo.CurrentCulture);
                         }
 
                     }
@@ -1020,13 +1022,9 @@ namespace DepartmentModule.Pages
                     status, statusClass, submissionDate, approvalDate, remarks, actionHistory, isCurrent);
             }
 
-            string currentTitle = currentGroup >= 1 && currentGroup <= titles.Length
-                ? roles[currentGroup - 1] + " — " + titles[currentGroup - 1]
-                : TenderStatus;
-            TrackerCurrentStage.Text = HttpUtility.HtmlEncode(
-                String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase)
-                    ? "TENDER PROCESS COMPLETED"
-                    : "CURRENT STAGE: " + currentTitle);
+            string pendingRole = currentGroup >= 1 && currentGroup <= roles.Length
+                ? roles[currentGroup - 1] : String.Empty;
+            TrackerCurrentStage.Text = HttpUtility.HtmlEncode(BuildWorkflowSummary(pendingRole));
             WorkflowTimeline.DataSource = timeline;
             WorkflowTimeline.DataBind();
         }
@@ -1239,15 +1237,25 @@ namespace DepartmentModule.Pages
                     : "—";
             }
 
-            string currentStageTitle = currentCardNumber > 0
-                ? GetWorkflowCardRole(currentCardNumber) + " — " + GetWorkflowCardTitle(currentCardNumber)
-                : "—";
-            TrackerCurrentStage.Text = HttpUtility.HtmlEncode(
-                String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase)
-                    ? "TENDER PROCESS COMPLETED"
-                    : "CURRENT STAGE: " + currentStageTitle);
+            string pendingRole = currentCardNumber > 0
+                ? GetWorkflowCardRole(currentCardNumber) : String.Empty;
+            TrackerCurrentStage.Text = HttpUtility.HtmlEncode(BuildWorkflowSummary(pendingRole));
             WorkflowTimeline.DataSource = timeline;
             WorkflowTimeline.DataBind();
+        }
+
+        private string BuildWorkflowSummary(string pendingRole)
+        {
+            int elapsedDays = Math.Max(0, (DateTime.Today - TenderCreatedAt.Date).Days);
+            string age = elapsedDays.ToString(CultureInfo.InvariantCulture) +
+                (elapsedDays == 1 ? " day" : " days") + " since tender creation";
+
+            if (String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase))
+                return "TENDER PROCESS COMPLETED · " + age;
+
+            return String.IsNullOrWhiteSpace(pendingRole)
+                ? "APPLICATION PENDING · " + age
+                : "APPLICATION PENDING WITH " + pendingRole + " · " + age;
         }
 
         private void BindFinalAwardRecords(SqlConnection connection)

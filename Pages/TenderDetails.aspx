@@ -82,8 +82,7 @@
                 <ItemTemplate>
                     <li class='workflow-step <%# Eval("StatusClass") %>'>
                         <span class="workflow-step-number"><%#: Eval("StageNumber") %></span>
-                        <details class="workflow-step-details">
-                            <summary class="workflow-step-content">
+                        <div class="workflow-step-content">
                                 <span class="workflow-step-heading">
                                     <span>
                                         <strong><%#: Eval("StageTitle") %></strong>
@@ -91,25 +90,7 @@
                                     </span>
                                     <span class="workflow-status"><%#: Eval("Status") %></span>
                                 </span>
-                                <span class="workflow-step-meta">
-                                    <span><strong>Officer:</strong> <%#: Eval("AssignedOfficer") %></span>
-                                    <span><strong>Started:</strong> <%#: Eval("SubmissionDate") %></span>
-                                    <span><strong>Completed:</strong> <%#: Eval("ApprovalDate") %></span>
-                                </span>
-                            </summary>
-                            <div class="workflow-step-expanded">
-                                <p class="workflow-activity-summary"><%#: Eval("ActivitySummary") %></p>
-                                <asp:Panel runat="server" CssClass="workflow-remarks"
-                                    Visible='<%# !String.Equals(Convert.ToString(Eval("Remarks")), "—", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(Convert.ToString(Eval("Remarks"))) %>'>
-                                    <p><strong>Remarks:</strong> <%#: Eval("Remarks") %></p>
-                                </asp:Panel>
-                                <details class="workflow-history"
-                                    runat="server" visible='<%# !String.IsNullOrWhiteSpace(Convert.ToString(Eval("ActionHistory")) ) %>'>
-                                    <summary>Activity and action history</summary>
-                                    <pre><%#: Eval("ActionHistory") %></pre>
-                                </details>
-                            </div>
-                        </details>
+                        </div>
                     </li>
                 </ItemTemplate>
             </asp:Repeater>
