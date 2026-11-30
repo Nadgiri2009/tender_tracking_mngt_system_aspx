@@ -4,7 +4,7 @@
     <div class="page-heading"><div><h1>Reports and analytics</h1><div class="muted">Build filtered reports from live database records.</div></div><a class="button secondary" href="Admin.aspx">Back to administration</a></div>
     <asp:Literal ID="Message" runat="server" />
     <section class="card">
-        <div class="row">
+        <div class="row management-fields">
             <div class="field"><asp:Label runat="server" AssociatedControlID="ReportTypeSelect">Report</asp:Label><asp:DropDownList ID="ReportTypeSelect" runat="server" AutoPostBack="true" OnSelectedIndexChanged="ReportTypeSelect_SelectedIndexChanged">
                 <asp:ListItem Text="Tender status and department report" Value="tenders" />
                 <asp:ListItem Text="Upcoming tender deadlines" Value="deadlines" />

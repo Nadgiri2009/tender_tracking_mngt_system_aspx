@@ -162,6 +162,103 @@ namespace DepartmentModule.Helpers
             }
         }
 
+        public static byte[] RenderAuditLog(DataTable entries, DateTime generatedAtUtc)
+        {
+            if (entries == null)
+                throw new ArgumentNullException("entries");
+
+            Document document = new Document();
+            document.Info.Title = "Audit Log";
+
+            Section section = document.AddSection();
+            section.PageSetup = document.DefaultPageSetup.Clone();
+            section.PageSetup.PageFormat = PageFormat.A4;
+            section.PageSetup.Orientation = Orientation.Landscape;
+            section.PageSetup.LeftMargin = Unit.FromCentimeter(1.2);
+            section.PageSetup.RightMargin = Unit.FromCentimeter(1.2);
+            section.PageSetup.TopMargin = Unit.FromCentimeter(1.5);
+            section.PageSetup.BottomMargin = Unit.FromCentimeter(1.5);
+            Paragraph heading = section.AddParagraph("Audit Log");
+            heading.Format.Font.Name = "Arial";
+            heading.Format.Font.Size = 18;
+            heading.Format.Font.Bold = true;
+            heading.Format.SpaceAfter = Unit.FromPoint(4);
+
+            Paragraph generatedAt = section.AddParagraph(
+                "Generated (UTC): " + generatedAtUtc.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            generatedAt.Format.Font.Name = "Arial";
+            generatedAt.Format.Font.Size = 8;
+            generatedAt.Format.SpaceAfter = Unit.FromPoint(10);
+
+            Table table = section.AddTable();
+            table.Borders.Width = Unit.FromPoint(0.35);
+            table.Format.Font.Name = "Arial";
+            table.Format.Font.Size = 7;
+            table.AddColumn(Unit.FromCentimeter(3.0));
+            table.AddColumn(Unit.FromCentimeter(2.8));
+            table.AddColumn(Unit.FromCentimeter(2.4));
+            table.AddColumn(Unit.FromCentimeter(2.6));
+            table.AddColumn(Unit.FromCentimeter(1.4));
+            table.AddColumn(Unit.FromCentimeter(12.5));
+            table.AddColumn(Unit.FromCentimeter(2.6));
+
+            string[] headings =
+            {
+                "Time (UTC)", "User", "Action", "Module / entity", "Record ID", "Details", "IP address"
+            };
+            Row header = table.AddRow();
+            header.HeadingFormat = true;
+            header.Format.Font.Bold = true;
+            header.Shading.Color = Colors.LightGray;
+            for (int i = 0; i < headings.Length; i++)
+                header.Cells[i].AddParagraph(headings[i]);
+
+            foreach (DataRow entry in entries.Rows)
+            {
+                Row row = table.AddRow();
+                AddAuditCell(row.Cells[0], entry["CreatedDate"] == DBNull.Value
+                    ? String.Empty
+                    : Convert.ToDateTime(entry["CreatedDate"], CultureInfo.InvariantCulture)
+                        .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                AddAuditCell(row.Cells[1], AuditValue(entry, "Actor"));
+                AddAuditCell(row.Cells[2], AuditValue(entry, "Action"));
+                AddAuditCell(row.Cells[3], AuditValue(entry, "EntityName"));
+                AddAuditCell(row.Cells[4], AuditValue(entry, "EntityId"));
+                AddAuditCell(row.Cells[5], AuditValue(entry, "Details"));
+                AddAuditCell(row.Cells[6], AuditValue(entry, "IPAddress"));
+            }
+
+            Paragraph footer = section.Footers.Primary.AddParagraph(
+                "Generated from the Tender Management System. Audit records are read-only.");
+            footer.Format.Font.Name = "Arial";
+            footer.Format.Font.Size = 8;
+            footer.Format.Font.Italic = true;
+            footer.Format.Alignment = ParagraphAlignment.Center;
+
+            PdfDocumentRenderer renderer = new PdfDocumentRenderer();
+            renderer.Document = document;
+            renderer.RenderDocument();
+            using (MemoryStream stream = new MemoryStream())
+            {
+                renderer.PdfDocument.Save(stream, false);
+                return stream.ToArray();
+            }
+        }
+
+        private static string AuditValue(DataRow row, string columnName)
+        {
+            return row[columnName] == DBNull.Value
+                ? String.Empty
+                : Convert.ToString(row[columnName], CultureInfo.InvariantCulture);
+        }
+
+        private static void AddAuditCell(Cell cell, string value)
+        {
+            Paragraph paragraph = cell.AddParagraph(value ?? String.Empty);
+            paragraph.Format.Font.Name = "Arial";
+            paragraph.Format.Font.Size = 7;
+        }
+
         private static void AddField(Section section, string label, string value)
         {
             Paragraph paragraph = section.AddParagraph();

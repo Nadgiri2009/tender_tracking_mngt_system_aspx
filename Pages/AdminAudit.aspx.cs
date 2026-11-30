@@ -2,6 +2,8 @@ using System;
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 using DepartmentModule.Helpers;
@@ -13,8 +15,18 @@ namespace DepartmentModule.Pages
         private const int PageSize = 25;
         protected Literal Message, PageSummary;
         protected TextBox SearchText, EntityText, FromDateText, ToDateText;
-        protected Button FilterButton, PreviousButton, NextButton;
+        protected Button FilterButton, ExportExcelButton, ExportPdfButton, PreviousButton, NextButton;
         protected GridView AuditGrid;
+
+        private const string AuditFromSql = @" FROM dbo.AuditLog a
+            LEFT JOIN dbo.Users u ON u.UserId=a.UserId
+            WHERE (@Search=N'' OR a.Action LIKE @SearchPattern OR a.EntityName LIKE @SearchPattern
+                   OR COALESCE(u.FullName,N'') LIKE @SearchPattern
+                   OR COALESCE(a.Details,N'') LIKE @SearchPattern
+                   OR CONVERT(NVARCHAR(20),a.EntityId) LIKE @SearchPattern)
+              AND (@Entity=N'' OR a.EntityName LIKE @EntityPattern)
+              AND (@FromDate IS NULL OR a.CreatedDate>=@FromDate)
+              AND (@ToDate IS NULL OR a.CreatedDate<@ToDate)";
 
         private int CurrentPage
         {
@@ -48,27 +60,27 @@ namespace DepartmentModule.Pages
             BindAudit();
         }
 
+        protected void ExportExcelButton_Click(object sender, EventArgs e)
+        {
+            ExportAudit(false);
+        }
+
+        protected void ExportPdfButton_Click(object sender, EventArgs e)
+        {
+            ExportAudit(true);
+        }
+
         private void BindAudit()
         {
             DateTime? fromDate, toDate;
             if (!TryReadDateFilters(out fromDate, out toDate)) return;
-
-            const string fromSql = @" FROM dbo.AuditLog a
-                LEFT JOIN dbo.Users u ON u.UserId=a.UserId
-                WHERE (@Search=N'' OR a.Action LIKE @SearchPattern OR a.EntityName LIKE @SearchPattern
-                       OR COALESCE(u.FullName,N'') LIKE @SearchPattern
-                       OR COALESCE(a.Details,N'') LIKE @SearchPattern
-                       OR CONVERT(NVARCHAR(20),a.EntityId) LIKE @SearchPattern)
-                  AND (@Entity=N'' OR a.EntityName LIKE @EntityPattern)
-                  AND (@FromDate IS NULL OR a.CreatedDate>=@FromDate)
-                  AND (@ToDate IS NULL OR a.CreatedDate<@ToDate)";
 
             try
             {
                 using (SqlConnection connection = ModuleDb.OpenConnection())
                 {
                     int rowCount;
-                    using (SqlCommand countCommand = new SqlCommand("SELECT COUNT(*)" + fromSql, connection))
+                    using (SqlCommand countCommand = new SqlCommand("SELECT COUNT(*)" + AuditFromSql, connection))
                     {
                         AddFilterParameters(countCommand, fromDate, toDate);
                         rowCount = Convert.ToInt32(countCommand.ExecuteScalar());
@@ -79,7 +91,7 @@ namespace DepartmentModule.Pages
 
                     using (SqlCommand command = new SqlCommand(
                         @"SELECT a.CreatedDate,COALESCE(NULLIF(u.FullName,N''),N'System / unknown') AS Actor,
-                                 a.Action,a.EntityName,a.EntityId,a.Details,a.IPAddress" + fromSql +
+                                 a.Action,a.EntityName,a.EntityId,a.Details,a.IPAddress" + AuditFromSql +
                         " ORDER BY a.CreatedDate DESC,a.LogId DESC OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;", connection))
                     using (SqlDataAdapter adapter = new SqlDataAdapter(command))
                     {
@@ -103,6 +115,100 @@ namespace DepartmentModule.Pages
                 Trace.Warn("DepartmentModule", "Audit log data could not be loaded.", ex);
                 ShowMessage("Audit logs could not be loaded. Please retry or contact support.");
             }
+        }
+
+        private void ExportAudit(bool asPdf)
+        {
+            DateTime? fromDate, toDate;
+            if (!TryReadDateFilters(out fromDate, out toDate)) return;
+
+            DataTable data = new DataTable();
+            try
+            {
+                using (SqlConnection connection = ModuleDb.OpenConnection())
+                using (SqlCommand command = new SqlCommand(
+                    @"SELECT a.CreatedDate,COALESCE(NULLIF(u.FullName,N''),N'System / unknown') AS Actor,
+                             a.Action,a.EntityName,a.EntityId,a.Details,a.IPAddress" + AuditFromSql +
+                    " ORDER BY a.CreatedDate DESC,a.LogId DESC;", connection))
+                using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                {
+                    AddFilterParameters(command, fromDate, toDate);
+                    adapter.Fill(data);
+                    ModuleDb.AddAudit(connection, null, CurrentUserId,
+                        asPdf ? "Export audit PDF" : "Export audit CSV",
+                        "AuditLog", null,
+                        String.Format(CultureInfo.InvariantCulture,
+                            "Exported {0} audit entries with the current page filters.", data.Rows.Count),
+                        Request.UserHostAddress);
+                }
+            }
+            catch (SqlException ex)
+            {
+                Trace.Warn("DepartmentModule", "Audit log export could not be prepared.", ex);
+                ShowMessage("Audit log export could not be prepared. Please retry or contact support.");
+                return;
+            }
+
+            byte[] content = asPdf
+                ? TenderDocumentGenerator.RenderAuditLog(data, DateTime.UtcNow)
+                : RenderCsv(data);
+            string fileName = "audit-log-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+
+            Response.Clear();
+            Response.Buffer = true;
+            Response.ContentType = asPdf ? "application/pdf" : "text/csv";
+            Response.ContentEncoding = Encoding.UTF8;
+            Response.AddHeader("Content-Disposition",
+                "attachment; filename=\"" + fileName + (asPdf ? ".pdf" : ".csv") + "\"");
+            Response.AddHeader("Content-Length", content.Length.ToString(CultureInfo.InvariantCulture));
+            Response.BinaryWrite(content);
+            Response.Flush();
+            Response.SuppressContent = true;
+            Context.ApplicationInstance.CompleteRequest();
+        }
+
+        private static byte[] RenderCsv(DataTable data)
+        {
+            using (MemoryStream stream = new MemoryStream())
+            {
+                using (StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(true)))
+                {
+                    for (int columnIndex = 0; columnIndex < data.Columns.Count; columnIndex++)
+                    {
+                        if (columnIndex > 0) writer.Write(",");
+                        writer.Write(CsvField(data.Columns[columnIndex].ColumnName));
+                    }
+                    writer.WriteLine();
+
+                    foreach (DataRow row in data.Rows)
+                    {
+                        for (int columnIndex = 0; columnIndex < data.Columns.Count; columnIndex++)
+                        {
+                            if (columnIndex > 0) writer.Write(",");
+                            object value = row[columnIndex];
+                            string text = value == DBNull.Value
+                                ? String.Empty
+                                : value is DateTime
+                                    ? ((DateTime)value).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                                    : Convert.ToString(value, CultureInfo.InvariantCulture);
+                            writer.Write(CsvField(text));
+                        }
+                        writer.WriteLine();
+                    }
+                    writer.Flush();
+                }
+                return stream.ToArray();
+            }
+        }
+
+        private static string CsvField(string value)
+        {
+            string safeValue = value ?? String.Empty;
+            string trimmed = safeValue.TrimStart();
+            if (trimmed.StartsWith("=", StringComparison.Ordinal) || trimmed.StartsWith("+", StringComparison.Ordinal) ||
+                trimmed.StartsWith("-", StringComparison.Ordinal) || trimmed.StartsWith("@", StringComparison.Ordinal))
+                safeValue = "'" + safeValue;
+            return "\"" + safeValue.Replace("\"", "\"\"") + "\"";
         }
 
         private void AddFilterParameters(SqlCommand command, DateTime? fromDate, DateTime? toDate)

@@ -3,10 +3,10 @@
 <asp:Content ID="Main" ContentPlaceHolderID="MainContent" runat="server">
     <div class="page-heading"><div><h1>Manage Departments</h1><div class="muted">Maintain department names, codes, and availability.</div></div><a class="button secondary" href="Admin.aspx">Back to administration</a></div>
     <asp:Literal ID="Message" runat="server" />
-    <section class="card">
+    <section class="card management-form-card">
         <asp:HiddenField ID="DepartmentIdHidden" runat="server" />
         <h2><asp:Literal ID="FormHeading" runat="server">Add department</asp:Literal></h2>
-        <div class="row">
+        <div class="row management-fields">
             <div class="field"><asp:Label runat="server" AssociatedControlID="DepartmentNameText">Department name</asp:Label><asp:TextBox ID="DepartmentNameText" runat="server" MaxLength="150" /><asp:RequiredFieldValidator runat="server" ControlToValidate="DepartmentNameText" ValidationGroup="Department" CssClass="validation" ErrorMessage="Department name is required." /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="DepartmentCodeText">Department code</asp:Label><asp:TextBox ID="DepartmentCodeText" runat="server" MaxLength="20" /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="HeadOfficerText">Head officer</asp:Label><asp:TextBox ID="HeadOfficerText" runat="server" MaxLength="150" /></div>
@@ -22,7 +22,17 @@
                 <asp:BoundField DataField="DepartmentCode" HeaderText="Code" />
                 <asp:BoundField DataField="HeadOfficerName" HeaderText="Head officer" />
                 <asp:CheckBoxField DataField="IsActive" HeaderText="Active" />
-                <asp:TemplateField HeaderText="Actions"><ItemTemplate><asp:LinkButton runat="server" Text="Edit" CommandName="EditDepartment" CommandArgument='<%# Eval("DepartmentId") %>' CausesValidation="false" /> <asp:LinkButton runat="server" Text="Disable" CommandName="DisableDepartment" CommandArgument='<%# Eval("DepartmentId") %>' CausesValidation="false" OnClientClick="return confirm('Disable this department? Existing records will be preserved.');" /></ItemTemplate></asp:TemplateField>
+                <asp:TemplateField HeaderText="Actions"><ItemTemplate>
+                    <div class="icon-actions">
+                        <asp:LinkButton runat="server" Text="Edit" CssClass="icon-action icon-action-button icon-edit"
+                            ToolTip="Edit department" aria-label="Edit department" CommandName="EditDepartment"
+                            CommandArgument='<%# Eval("DepartmentId") %>' CausesValidation="false" />
+                        <asp:LinkButton runat="server" Text="Disable" CssClass="icon-action icon-action-button icon-power"
+                            ToolTip="Disable department" aria-label="Disable department" CommandName="DisableDepartment"
+                            CommandArgument='<%# Eval("DepartmentId") %>' CausesValidation="false"
+                            OnClientClick="return confirm('Disable this department? Existing records will be preserved.');" />
+                    </div>
+                </ItemTemplate></asp:TemplateField>
             </Columns>
         </asp:GridView>
     </section>

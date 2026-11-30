@@ -59,11 +59,15 @@
                         <asp:TextBox ID="EditMaxFileSizeText" runat="server" Text='<%# Eval("MaxFileSizeBytes") %>' TextMode="Number" min="1" max="10000000" />
                     </ItemTemplate></asp:TemplateField>
                     <asp:TemplateField HeaderText="Actions"><ItemTemplate>
-                        <asp:Button ID="UpdateRequirementButton" runat="server" Text="Save" CommandName="UpdateRequirement"
-                            CommandArgument='<%# Container.DataItemIndex %>' />
-                        <asp:Button ID="DeleteRequirementButton" runat="server" Text="Remove" CssClass="button secondary"
-                            CommandName="DeleteRequirement" CommandArgument='<%# Container.DataItemIndex %>'
-                            OnClientClick="return confirm('Remove this application document requirement?');" />
+                        <div class="icon-actions">
+                            <asp:LinkButton ID="UpdateRequirementButton" runat="server" Text="Save" CssClass="icon-action icon-action-button icon-edit"
+                                ToolTip="Save requirement changes" aria-label="Save requirement changes"
+                                CommandName="UpdateRequirement" CommandArgument='<%# Container.DataItemIndex %>' />
+                            <asp:LinkButton ID="DeleteRequirementButton" runat="server" Text="Remove" CssClass="icon-action icon-action-button icon-delete danger"
+                                ToolTip="Remove requirement" aria-label="Remove requirement"
+                                CommandName="DeleteRequirement" CommandArgument='<%# Container.DataItemIndex %>'
+                                OnClientClick="return confirm('Remove this application document requirement?');" />
+                        </div>
                     </ItemTemplate></asp:TemplateField>
                 </Columns>
             </asp:GridView>

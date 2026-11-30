@@ -4,12 +4,18 @@
     <div class="page-heading"><div><h1>Audit logs</h1><div class="muted">Read-only history of recorded application and administrative activity.</div></div><a class="button secondary" href="Admin.aspx">Back to administration</a></div>
     <asp:Literal ID="Message" runat="server" />
     <section class="card">
-        <div class="row">
+        <div class="row management-fields">
             <div class="field"><asp:Label runat="server" AssociatedControlID="SearchText">Search action, user, record, or details</asp:Label><asp:TextBox ID="SearchText" runat="server" MaxLength="100" /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="EntityText">Module / entity</asp:Label><asp:TextBox ID="EntityText" runat="server" MaxLength="100" /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="FromDateText">From date</asp:Label><asp:TextBox ID="FromDateText" runat="server" TextMode="Date" /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="ToDateText">To date</asp:Label><asp:TextBox ID="ToDateText" runat="server" TextMode="Date" /></div>
+        </div>
+        <div class="admin-actions">
             <asp:Button ID="FilterButton" runat="server" Text="Apply filters" CssClass="button" OnClick="FilterButton_Click" />
+            <asp:Button ID="ExportExcelButton" runat="server" Text="Export to Excel (CSV)" CssClass="button secondary"
+                CausesValidation="false" OnClick="ExportExcelButton_Click" />
+            <asp:Button ID="ExportPdfButton" runat="server" Text="Export to PDF" CssClass="button secondary"
+                CausesValidation="false" OnClick="ExportPdfButton_Click" />
         </div>
         <div class="table-wrap">
             <asp:GridView ID="AuditGrid" runat="server" AutoGenerateColumns="false" GridLines="None" EmptyDataText="No audit entries match these filters.">

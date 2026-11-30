@@ -10,7 +10,7 @@
         <a class="button secondary" href="Admin.aspx">Back to administration</a>
     </div>
     <asp:Literal ID="Message" runat="server" />
-    <section class="card role-editor-card" id="role-editor">
+    <section class="card role-editor-card management-form-card" id="role-editor">
         <asp:HiddenField ID="RoleIdHidden" runat="server" />
         <div class="role-section-heading">
             <div>
@@ -19,7 +19,7 @@
             </div>
             <p class="muted">Core workflow role names and workflow-linked records are protected. JE administrators can edit assignments and manage custom roles.</p>
         </div>
-        <div class="row">
+        <div class="row management-fields">
             <div class="field"><asp:Label runat="server" AssociatedControlID="RoleNameText">Role name</asp:Label><asp:TextBox ID="RoleNameText" runat="server" MaxLength="100" /><asp:RequiredFieldValidator runat="server" ControlToValidate="RoleNameText" ValidationGroup="Role" CssClass="validation" ErrorMessage="Role name is required." /></div>
             <div class="field"><asp:Label runat="server" AssociatedControlID="RoleDescriptionText">Description</asp:Label><asp:TextBox ID="RoleDescriptionText" runat="server" MaxLength="400" TextMode="MultiLine" Rows="3" /></div>
         </div>
@@ -51,9 +51,23 @@
                     <asp:CheckBoxField DataField="IsActive" HeaderText="Active" />
                     <asp:CheckBoxField DataField="IsSystemRole" HeaderText="Protected" />
                     <asp:TemplateField HeaderText="Actions"><ItemTemplate>
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link" Text="Edit" CommandName="EditRole" CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false" />
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link" Text='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate" : "Activate" %>' CommandName="ToggleRole" CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false" Visible='<%# !Convert.ToBoolean(Eval("IsSystemRole")) %>' OnClientClick="return confirm('Change this role status?');" />
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link danger" Text="Delete" CommandName="DeleteRole" CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false" Visible='<%# !Convert.ToBoolean(Eval("IsSystemRole")) && Convert.ToInt32(Eval("AssignedUsers")) == 0 %>' OnClientClick="return confirm('Delete this unassigned custom role?');" />
+                        <div class="icon-actions">
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-edit" Text="Edit"
+                                ToolTip="Edit role" aria-label="Edit role" CommandName="EditRole"
+                                CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false" />
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-power"
+                                Text='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate" : "Activate" %>'
+                                ToolTip='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate role" : "Activate role" %>'
+                                aria-label='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate role" : "Activate role" %>'
+                                CommandName="ToggleRole" CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false"
+                                Visible='<%# !Convert.ToBoolean(Eval("IsSystemRole")) %>'
+                                OnClientClick="return confirm('Change this role status?');" />
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-delete danger" Text="Delete"
+                                ToolTip="Delete role" aria-label="Delete role" CommandName="DeleteRole"
+                                CommandArgument='<%# Eval("RoleId") %>' CausesValidation="false"
+                                Visible='<%# !Convert.ToBoolean(Eval("IsSystemRole")) && Convert.ToInt32(Eval("AssignedUsers")) == 0 %>'
+                                OnClientClick="return confirm('Delete this unassigned custom role?');" />
+                        </div>
                     </ItemTemplate></asp:TemplateField>
                 </Columns>
             </asp:GridView>
@@ -65,7 +79,7 @@
             <p class="muted">Keys cannot be renamed. Remove assignments before deactivating or deleting a permission.</p>
         </div>
         <asp:HiddenField ID="PermissionIdHidden" runat="server" />
-        <div class="row">
+        <div class="row management-fields">
             <div class="field">
                 <asp:Label runat="server" AssociatedControlID="PermissionKeyText">Permission key</asp:Label>
                 <asp:TextBox ID="PermissionKeyText" runat="server" MaxLength="120" />
@@ -88,9 +102,22 @@
                     <asp:BoundField DataField="AssignedRoles" HeaderText="Assigned roles" />
                     <asp:CheckBoxField DataField="IsActive" HeaderText="Active" />
                     <asp:TemplateField HeaderText="Actions"><ItemTemplate>
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link" Text="Edit description" CommandName="EditPermission" CommandArgument='<%# Eval("PermissionId") %>' CausesValidation="false" />
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link" Text='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate" : "Activate" %>' CommandName="TogglePermission" CommandArgument='<%# Eval("PermissionId") %>' CausesValidation="false" OnClientClick="return confirm('Change this permission status?');" />
-                        <asp:LinkButton runat="server" CssClass="button secondary role-action-link danger" Text="Delete" CommandName="DeletePermission" CommandArgument='<%# Eval("PermissionId") %>' CausesValidation="false" Visible='<%# !Convert.ToBoolean(Eval("IsActive")) && Convert.ToInt32(Eval("AssignedRoles")) == 0 %>' OnClientClick="return confirm('Delete this unused inactive permission?');" />
+                        <div class="icon-actions">
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-edit" Text="Edit"
+                                ToolTip="Edit permission" aria-label="Edit permission" CommandName="EditPermission"
+                                CommandArgument='<%# Eval("PermissionId") %>' CausesValidation="false" />
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-power"
+                                Text='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate" : "Activate" %>'
+                                ToolTip='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate permission" : "Activate permission" %>'
+                                aria-label='<%# Convert.ToBoolean(Eval("IsActive")) ? "Deactivate permission" : "Activate permission" %>'
+                                CommandName="TogglePermission" CommandArgument='<%# Eval("PermissionId") %>'
+                                CausesValidation="false" OnClientClick="return confirm('Change this permission status?');" />
+                            <asp:LinkButton runat="server" CssClass="icon-action icon-action-button icon-delete danger" Text="Delete"
+                                ToolTip="Delete permission" aria-label="Delete permission" CommandName="DeletePermission"
+                                CommandArgument='<%# Eval("PermissionId") %>' CausesValidation="false"
+                                Visible='<%# !Convert.ToBoolean(Eval("IsActive")) && Convert.ToInt32(Eval("AssignedRoles")) == 0 %>'
+                                OnClientClick="return confirm('Delete this unused inactive permission?');" />
+                        </div>
                     </ItemTemplate></asp:TemplateField>
                 </Columns>
             </asp:GridView>
