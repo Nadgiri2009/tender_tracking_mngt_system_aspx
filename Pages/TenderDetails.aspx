@@ -22,6 +22,10 @@
     </div>
     <asp:Literal ID="ApplicationMessage" runat="server" />
     <asp:Literal ID="Message" runat="server" />
+    <asp:Panel ID="DemoDataPanel" runat="server" CssClass="message demo-data-notice" Visible="false">
+        <strong>DEMONSTRATION DATA – NOT A LIVE TENDER</strong>
+        <span>All tender, bidder, approval and contract information shown here is fictional.</span>
+    </asp:Panel>
     <asp:Panel ID="TenderWorkspaceLayout" runat="server" CssClass="tender-workspace-layout">
         <asp:Panel ID="TenderWorkspaceNav" runat="server" CssClass="tender-workspace-nav" Visible="false">
             <h2>Selected tender</h2>
@@ -111,6 +115,43 @@
             </asp:Repeater>
         </ol>
     </section>
+    <asp:Panel ID="FinalAwardSummaryPanel" runat="server" CssClass="card final-award-summary" Visible="false">
+        <div class="tender-details-heading">
+            <div><span class="role-section-kicker">FINAL PROCESSING</span><h2>Award and contract records</h2></div>
+        </div>
+        <p><strong>Final status:</strong> Completed – Work Order &amp; Tender Agreement Issued.</p>
+        <p><strong>Chief Audit decision:</strong> <asp:Literal ID="FinancialApprovalSummary" runat="server" /></p>
+        <h3>Financial bid comparison</h3>
+        <div class="table-wrap">
+            <asp:GridView ID="FinalFinancialBidsGrid" runat="server" AutoGenerateColumns="false"
+                GridLines="None" CssClass="compact-grid" EmptyDataText="No financial bids are recorded.">
+                <Columns>
+                    <asp:BoundField DataField="Rank" HeaderText="Rank" />
+                    <asp:BoundField DataField="BidderName" HeaderText="Fictional bidder" />
+                    <asp:BoundField DataField="BidAmount" HeaderText="Quoted amount (INR)" DataFormatString="{0:N2}" />
+                    <asp:BoundField DataField="Status" HeaderText="Bid status" />
+                    <asp:BoundField DataField="AwardStatus" HeaderText="Audit selection" />
+                </Columns>
+            </asp:GridView>
+        </div>
+        <h3>Work Order</h3>
+        <p><asp:Literal ID="WorkOrderSummary" runat="server" /></p>
+        <h3>Tender Agreement</h3>
+        <p><asp:Literal ID="AgreementSummary" runat="server" /></p>
+        <h3>Supporting documents</h3>
+        <div class="table-wrap">
+            <asp:GridView ID="FinalDocumentsGrid" runat="server" AutoGenerateColumns="false"
+                GridLines="None" CssClass="compact-grid" EmptyDataText="No final processing documents are recorded.">
+                <Columns>
+                    <asp:BoundField DataField="DocumentTitle" HeaderText="Document" />
+                    <asp:BoundField DataField="FileName" HeaderText="File" />
+                    <asp:BoundField DataField="GeneratedAtUtc" HeaderText="Date" DataFormatString="{0:dd MMM yyyy HH:mm} UTC" />
+                    <asp:HyperLinkField DataTextField="FileName" DataNavigateUrlFields="DownloadUrl"
+                        DataNavigateUrlFormatString="{0}" HeaderText="Open / download" />
+                </Columns>
+            </asp:GridView>
+        </div>
+    </asp:Panel>
     <section class="card tender-details-card">
         <div class="tender-details-heading">
             <div>

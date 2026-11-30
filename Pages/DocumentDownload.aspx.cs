@@ -46,6 +46,13 @@ namespace DepartmentModule.Pages
                 return;
             }
 
+            long financialBidDocumentId = QueryLongId("financialBidDocumentId");
+            if (financialBidDocumentId > 0)
+            {
+                DownloadFinancialBidDocument(financialBidDocumentId);
+                return;
+            }
+
             long generatedDocumentId = QueryLongId("generatedDocumentId");
             if (generatedDocumentId > 0)
             {
@@ -102,10 +109,16 @@ namespace DepartmentModule.Pages
                              OR NOT EXISTS(SELECT 1 FROM dbo.Users scopeUser
                                            WHERE scopeUser.UserId=@CurrentUserId
                                              AND scopeUser.DepartmentId IS NOT NULL
-                                             AND scopeUser.DepartmentId<>t.DepartmentId));", connection))
+                                             AND scopeUser.DepartmentId<>t.DepartmentId)
+                             OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                       WHERE scopeHistory.TenderId=t.TenderId
+                                         AND scopeHistory.WorkflowVersion=2
+                                         AND scopeHistory.RoleId=@RoleId
+                                         AND scopeHistory.UserId=@CurrentUserId));", connection))
                 {
                     ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.Int, documentId);
                     ModuleDb.AddParameter(command, "@CurrentUserId", SqlDbType.Int, CurrentUserId);
+                    ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
                     ModuleDb.AddParameter(command, "@CurrentRole", SqlDbType.NVarChar, CurrentRole, 50);
                     ModuleDb.AddParameter(command, "@IsContractor", SqlDbType.Bit, isContractor);
                     ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
@@ -157,10 +170,16 @@ namespace DepartmentModule.Pages
                              OR NOT EXISTS(SELECT 1 FROM dbo.Users scopeUser
                                            WHERE scopeUser.UserId=@CurrentUserId
                                              AND scopeUser.DepartmentId IS NOT NULL
-                                             AND scopeUser.DepartmentId<>t.DepartmentId));", connection))
+                                             AND scopeUser.DepartmentId<>t.DepartmentId)
+                             OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                       WHERE scopeHistory.TenderId=t.TenderId
+                                         AND scopeHistory.WorkflowVersion=2
+                                         AND scopeHistory.RoleId=@RoleId
+                                         AND scopeHistory.UserId=@CurrentUserId));", connection))
                 {
                     ModuleDb.AddParameter(command, "@FileHistoryId", SqlDbType.BigInt, fileHistoryId);
                     ModuleDb.AddParameter(command, "@CurrentUserId", SqlDbType.Int, CurrentUserId);
+                    ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
                     ModuleDb.AddParameter(command, "@CurrentRole", SqlDbType.NVarChar, CurrentRole, 50);
                     ModuleDb.AddParameter(command, "@IsContractor", SqlDbType.Bit, isContractor);
                     ModuleDb.AddParameter(command, "@IsAdministrator", SqlDbType.Bit, IsJeAdministrator);
@@ -607,7 +626,18 @@ namespace DepartmentModule.Pages
                                 ))
                             OR (@HasDocumentPermission=1 AND
                                 (@IsDepartmentScopedRole=0 OR
-                                 (@DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId)))
+                                 (@DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId)
+                                 OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                           WHERE scopeHistory.TenderId=t.TenderId
+                                             AND scopeHistory.WorkflowVersion=2
+                                             AND scopeHistory.RoleId=@RoleId
+                                             AND scopeHistory.UserId=@UserId)))
+                            OR (@UserId>0 AND @IsExternalBidder=0 AND EXISTS
+                                (SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                 WHERE scopeHistory.TenderId=t.TenderId
+                                   AND scopeHistory.WorkflowVersion=2
+                                   AND scopeHistory.RoleId=@RoleId
+                                   AND scopeHistory.UserId=@UserId))
                         );", connection))
                 {
                     ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.BigInt, generatedDocumentId);
@@ -617,6 +647,7 @@ namespace DepartmentModule.Pages
                     ModuleDb.AddParameter(command, "@IsDepartmentScopedRole", SqlDbType.Bit,
                         TenderFinalizedWorkflowService.IsJuniorEngineer(CurrentRoleCode) ||
                         TenderFinalizedWorkflowService.IsTenderCell(CurrentRoleCode));
+                    ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
                     ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
                     ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
                         CurrentDepartmentId.HasValue ? (object)CurrentDepartmentId.Value : null);
@@ -635,6 +666,73 @@ namespace DepartmentModule.Pages
                 Context.ApplicationInstance.CompleteRequest();
                 return;
             }
+            SendStoredFile(storedPath, fileName);
+        }
+
+        private void DownloadFinancialBidDocument(long financialBidDocumentId)
+        {
+            bool isExternalBidder = HasAnyRole("ExternalBidder");
+            bool isSystemAdministrator = HasPermission("system.admin");
+            bool hasDocumentPermission = HasPermission("document.read.assigned");
+            string storedPath, fileName;
+            try
+            {
+                using (SqlConnection connection = ModuleDb.OpenConnection())
+                using (SqlCommand command = new SqlCommand(
+                    @"SELECT d.FilePath,d.FileName
+                      FROM dbo.TenderFinancialBidDocuments d
+                      INNER JOIN dbo.FinancialBid b ON b.FinancialBidId=d.FinancialBidId
+                      INNER JOIN dbo.Tender t ON t.TenderId=b.TenderId AND t.IsDeleted=0
+                      WHERE d.FinancialBidDocumentId=@DocumentId
+                        AND
+                        (
+                            @IsSystemAdministrator=1
+                            OR (@IsExternalBidder=1 AND EXISTS
+                                (SELECT 1 FROM dbo.Contractors c
+                                 WHERE c.ContractorId=b.ContractorId AND c.UserId=@UserId AND c.IsActive=1))
+                            OR (@HasDocumentPermission=1 AND
+                                (@IsDepartmentScopedRole=0 OR
+                                 (@DepartmentId IS NOT NULL AND t.DepartmentId=@DepartmentId)
+                                 OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                           WHERE scopeHistory.TenderId=t.TenderId
+                                             AND scopeHistory.WorkflowVersion=2
+                                             AND scopeHistory.RoleId=@RoleId
+                                             AND scopeHistory.UserId=@UserId)))
+                            OR (@UserId>0 AND @IsExternalBidder=0 AND EXISTS
+                                (SELECT 1 FROM dbo.TenderWorkflowHistory scopeHistory
+                                 WHERE scopeHistory.TenderId=t.TenderId
+                                   AND scopeHistory.WorkflowVersion=2
+                                   AND scopeHistory.RoleId=@RoleId
+                                   AND scopeHistory.UserId=@UserId))
+                        );", connection))
+                {
+                    ModuleDb.AddParameter(command, "@DocumentId", SqlDbType.BigInt, financialBidDocumentId);
+                    ModuleDb.AddParameter(command, "@IsSystemAdministrator", SqlDbType.Bit, isSystemAdministrator);
+                    ModuleDb.AddParameter(command, "@IsExternalBidder", SqlDbType.Bit, isExternalBidder);
+                    ModuleDb.AddParameter(command, "@HasDocumentPermission", SqlDbType.Bit, hasDocumentPermission);
+                    ModuleDb.AddParameter(command, "@IsDepartmentScopedRole", SqlDbType.Bit,
+                        TenderFinalizedWorkflowService.IsJuniorEngineer(CurrentRoleCode) ||
+                        TenderFinalizedWorkflowService.IsTenderCell(CurrentRoleCode));
+                    ModuleDb.AddParameter(command, "@UserId", SqlDbType.Int, CurrentUserId);
+                    ModuleDb.AddParameter(command, "@RoleId", SqlDbType.Int, CurrentRoleId);
+                    ModuleDb.AddParameter(command, "@DepartmentId", SqlDbType.Int,
+                        CurrentDepartmentId.HasValue ? (object)CurrentDepartmentId.Value : null);
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read()) { NotFound(); return; }
+                        storedPath = Convert.ToString(reader["FilePath"]);
+                        fileName = TenderLifecycleFiles.SafeFileName(Convert.ToString(reader["FileName"]));
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                Trace.Warn("DepartmentModule", "Financial bid document metadata could not be read.", ex);
+                Response.StatusCode = 500;
+                Context.ApplicationInstance.CompleteRequest();
+                return;
+            }
+
             SendStoredFile(storedPath, fileName);
         }
 

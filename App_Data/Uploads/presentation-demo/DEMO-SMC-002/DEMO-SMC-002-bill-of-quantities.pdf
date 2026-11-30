@@ -1,0 +1,60 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 771 >>
+stream
+BT
+/F1 10 Tf
+50 750 Td
+14 TL
+(DEMONSTRATION DATA - NOT A LIVE TENDER) Tj
+T*
+(SMC tender lifecycle presentation sample; all values and organizations are fictional.) Tj
+T*
+(Tender number: DEMO-SMC-002) Tj
+T*
+(Department: PHE) Tj
+T*
+(Tender title: DEMO - East Reservoir Water Supply Pipeline Extension) Tj
+T*
+(Category: Public Health Engineering - Water Supply) Tj
+T*
+(Estimated amount \(INR\): 6420000.00) Tj
+T*
+(DOCUMENT: BILL OF QUANTITIES) Tj
+T*
+(Pressure pipeline supply and laying: 1800 metres x INR 2100 = INR 3780000) Tj
+T*
+(Isolation valves and chambers: 12 each x INR 55000 = INR 660000) Tj
+T*
+(Demonstration service connections: 24 each x INR 82500 = INR 1980000) Tj
+T*
+(Quantities and rates are illustrative and are not an approved municipal estimate.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1132
+%%EOF

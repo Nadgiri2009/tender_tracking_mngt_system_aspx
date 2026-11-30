@@ -1,0 +1,66 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 890 >>
+stream
+BT
+/F1 10 Tf
+50 750 Td
+14 TL
+(DEMONSTRATION DATA - NOT A LIVE TENDER) Tj
+T*
+(SMC tender lifecycle presentation sample; all values and organizations are fictional.) Tj
+T*
+(Tender number: DEMO-SMC-003) Tj
+T*
+(Department: Zone 1) Tj
+T*
+(Tender title: DEMO - Zone 1 Road and Drainage Maintenance Package) Tj
+T*
+(Category: Road and Drainage Maintenance) Tj
+T*
+(Estimated amount \(INR\): 4875000.00) Tj
+T*
+(DOCUMENT: DEMONSTRATION TENDER AGREEMENT - SPECIMEN) Tj
+T*
+(Agreement number: DEMO-SMC-AGR-003) Tj
+T*
+(Related Work Order: DEMO-SMC-WO-003) Tj
+T*
+(Illustrative contractor: DEMO Saffron Road and Drainage Works) Tj
+T*
+(Approved sample amount \(INR\): 4780000.00) Tj
+T*
+(Specimen signatory block: DEMO Authorized Officer / DEMO Contractor Representative.) Tj
+T*
+(No genuine signature or personal information is present.) Tj
+T*
+(SPECIMEN ONLY - NOT EXECUTED AND HAS NO LEGAL EFFECT.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1251
+%%EOF

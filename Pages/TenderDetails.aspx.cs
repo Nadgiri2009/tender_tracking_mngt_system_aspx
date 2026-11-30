@@ -46,16 +46,17 @@ namespace DepartmentModule.Pages
         protected HiddenField GisMapGeometryJson;
         protected Literal DocumentShortfallSummary;
         protected GridView BoqGrid, DocumentsGrid, HistoryGrid, ApplicationRequirementsGrid,
-            RevisionHistoryGrid, DocumentVersionHistoryGrid;
+            RevisionHistoryGrid, DocumentVersionHistoryGrid, FinalFinancialBidsGrid, FinalDocumentsGrid;
         protected GridView BudgetOpinionsGrid;
         protected Repeater WorkflowTimeline;
         protected Literal TrackerCurrentStage;
         protected Panel AddBoqPanel, UploadPanel, AuthenticatedWorkflowPanel, EligibilityCriteriaPanel,
-            ApplicationRequirementsPanel, CurrentDocumentShortfallPanel;
+            ApplicationRequirementsPanel, CurrentDocumentShortfallPanel, DemoDataPanel, FinalAwardSummaryPanel;
         protected Panel ScopeOfWorkAttachmentPanel, TechnicalRequirementsAttachmentPanel,
             FinancialRequirementsAttachmentPanel;
         protected Literal ScopeOfWorkAttachmentStatus, TechnicalRequirementsAttachmentStatus,
             FinancialRequirementsAttachmentStatus;
+        protected Literal FinalStatusSummary, FinancialApprovalSummary, WorkOrderSummary, AgreementSummary;
         protected Panel BudgetOpinionPanel, BudgetOpinionHistoryPanel, DocumentFormPanel, DocumentFilePanel,
             DocumentVersionHistoryPanel;
         protected Panel RevisionHistoryPanel, GisLocationPanel, GisBoundaryPanel, GisBoundaryLinePanel;
@@ -276,7 +277,10 @@ namespace DepartmentModule.Pages
                                 return;
                             }
                             IsAuthorizedTender = true;
-                            TenderNumber.Text = PageTitle.Text = ModuleDb.Html(reader["TenderNumber"]);
+                            string tenderNumber = Convert.ToString(reader["TenderNumber"]);
+                            TenderNumber.Text = PageTitle.Text = ModuleDb.Html(tenderNumber);
+                            DemoDataPanel.Visible = tenderNumber.StartsWith("DEMO-SMC-",
+                                StringComparison.OrdinalIgnoreCase);
                             TenderTitle.Text = ModuleDb.Html(reader["Title"]);
                             DepartmentName.Text = ModuleDb.Html(reader["DepartmentName"]);
                             Description.Text = ModuleDb.Html(reader["Description"]);
@@ -472,6 +476,7 @@ namespace DepartmentModule.Pages
                 @"SELECT BOQId,ItemName,Description,Quantity,Unit,Rate,Amount FROM dbo.BOQ WHERE TenderId=@TenderId ORDER BY BOQId;");
             BindTenderDocuments(connection);
             BindDocumentFileHistory(connection);
+            BindFinalAwardRecords(connection);
             string historyQuery = IsFinalWorkflow
                 ? @"SELECT history.ApprovalStage,history.PreviousStageName,history.NewStageName,
                            history.PreviousStatus,history.NewStatus,history.Status,history.ActionTakenBy,
@@ -1052,10 +1057,12 @@ namespace DepartmentModule.Pages
 
             DataTable history = new DataTable();
             using (SqlCommand command = new SqlCommand(
-                @"SELECT h.StageId,h.ActionName,h.NewStatus,h.Remarks,h.ActionAtUtc,
-                         actor.FullName AS ActionBy,h.ActorRoleCode
+                @"SELECT h.StageId,s.StageName,h.PreviousStatus,h.NewStatus,h.ActionName,h.Remarks,h.ActionAtUtc,
+                         actor.FullName AS ActionBy,COALESCE(h.ActorRoleCode,role.RoleCode,role.RoleName) AS ActorRole
                   FROM dbo.TenderWorkflowHistory h
                   INNER JOIN dbo.Users actor ON actor.UserId=h.UserId
+                  LEFT JOIN dbo.Roles role ON role.RoleId=h.RoleId
+                  LEFT JOIN dbo.WorkflowStages s ON s.StageId=h.StageId
                   WHERE h.TenderId=@TenderId AND h.WorkflowVersion=2
                   ORDER BY h.ActionAtUtc,h.WorkflowHistoryId;", connection))
             using (SqlDataAdapter adapter = new SqlDataAdapter(command))
@@ -1167,9 +1174,14 @@ namespace DepartmentModule.Pages
 
                     string actionDate = Convert.ToDateTime(entry["ActionAtUtc"], CultureInfo.InvariantCulture)
                         .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture);
-                    string line = actionDate + " — " + Convert.ToString(entry["ActionName"]) +
-                        " by " + Convert.ToString(entry["ActionBy"]) +
-                        " (" + Convert.ToString(entry["NewStatus"]) + ")";
+                    string stageTitle = GetWorkflowStageTitle(Convert.ToString(entry["StageName"]));
+                    string previousStatus = entry["PreviousStatus"] == DBNull.Value
+                        ? "—" : Convert.ToString(entry["PreviousStatus"]);
+                    string line = actionDate + " — " + stageTitle + " — " +
+                        Convert.ToString(entry["ActionName"]) + " by " +
+                        Convert.ToString(entry["ActionBy"]) + " (" +
+                        Convert.ToString(entry["ActorRole"]) + ") [" + previousStatus +
+                        " -> " + Convert.ToString(entry["NewStatus"]) + "]";
                     if (entry["Remarks"] != DBNull.Value &&
                         !String.IsNullOrWhiteSpace(Convert.ToString(entry["Remarks"])))
                         line += ": " + Convert.ToString(entry["Remarks"]);
@@ -1236,6 +1248,165 @@ namespace DepartmentModule.Pages
                     : "CURRENT STAGE: " + currentStageTitle);
             WorkflowTimeline.DataSource = timeline;
             WorkflowTimeline.DataBind();
+        }
+
+        private void BindFinalAwardRecords(SqlConnection connection)
+        {
+            FinalAwardSummaryPanel.Visible = IsFinalWorkflow &&
+                String.Equals(TenderStatus, "Completed", StringComparison.OrdinalIgnoreCase);
+            if (!FinalAwardSummaryPanel.Visible)
+                return;
+
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT TOP (1) a.Decision,a.ApprovedAmount,a.ApprovedAtUtc,a.Remarks,u.FullName
+                  FROM dbo.TenderFinancialApprovals a
+                  INNER JOIN dbo.Users u ON u.UserId=a.ApprovedBy
+                  WHERE a.TenderId=@TenderId
+                  ORDER BY a.ApprovedAtUtc DESC,a.FinancialApprovalId DESC;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    if (reader.Read())
+                    {
+                        FinancialApprovalSummary.Text = ModuleDb.Html(reader["Decision"]) +
+                            " by " + ModuleDb.Html(reader["FullName"]) + " on " +
+                            Convert.ToDateTime(reader["ApprovedAtUtc"], CultureInfo.InvariantCulture)
+                                .ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture) +
+                            (reader["ApprovedAmount"] == DBNull.Value ? String.Empty :
+                                " · Approved amount: " + ModuleDb.Html(
+                                    Convert.ToDecimal(reader["ApprovedAmount"], CultureInfo.InvariantCulture)
+                                        .ToString("N2", CultureInfo.CurrentCulture))) +
+                            (reader["Remarks"] == DBNull.Value ? String.Empty :
+                                " · " + ModuleDb.Html(reader["Remarks"]));
+                    }
+                    else
+                    {
+                        FinancialApprovalSummary.Text = "No financial approval record is available.";
+                    }
+                }
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT b.FinancialBidId,c.Name AS BidderName,b.BidAmount,b.Rank,b.Status,
+                         CASE WHEN b.FinancialBidId=latest.SelectedFinancialBidId THEN N'Selected' ELSE N'Not selected' END AS AwardStatus
+                  FROM dbo.FinancialBid b
+                  INNER JOIN dbo.Contractors c ON c.ContractorId=b.ContractorId
+                  OUTER APPLY
+                  (
+                      SELECT TOP (1) a.SelectedFinancialBidId
+                      FROM dbo.TenderFinancialApprovals a
+                      WHERE a.TenderId=b.TenderId AND a.Decision=N'Approved'
+                      ORDER BY a.ApprovedAtUtc DESC,a.FinancialApprovalId DESC
+                  ) latest
+                  WHERE b.TenderId=@TenderId
+                  ORDER BY CASE WHEN b.Rank IS NULL THEN 2147483647 ELSE b.Rank END,b.BidAmount,b.FinancialBidId;",
+                connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                {
+                    DataTable bids = new DataTable();
+                    adapter.Fill(bids);
+                    FinalFinancialBidsGrid.DataSource = bids;
+                    FinalFinancialBidsGrid.DataBind();
+                }
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT N'Work Order' AS DocumentTitle,d.FileName,d.GeneratedAtUtc,
+                         d.GeneratedDocumentId,CAST(NULL AS bigint) AS FinancialBidDocumentId
+                  FROM dbo.TenderGeneratedDocuments d
+                  WHERE d.TenderId=@TenderId AND d.DocumentKind=N'WorkOrder'
+                  UNION ALL
+                  SELECT N'Tender Agreement',d.FileName,d.GeneratedAtUtc,
+                         d.GeneratedDocumentId,CAST(NULL AS bigint)
+                  FROM dbo.TenderGeneratedDocuments d
+                  WHERE d.TenderId=@TenderId AND d.DocumentKind=N'Agreement'
+                  UNION ALL
+                  SELECT N'Final BOQ',d.FileName,d.GeneratedAtUtc,
+                         d.GeneratedDocumentId,CAST(NULL AS bigint)
+                  FROM dbo.TenderGeneratedDocuments d
+                  WHERE d.TenderId=@TenderId AND d.DocumentKind=N'BOQ'
+                  UNION ALL
+                  SELECT N'Financial Bid Comparison',d.FileName,d.UploadedAtUtc,
+                         CAST(NULL AS bigint),d.FinancialBidDocumentId
+                  FROM dbo.TenderFinancialBidDocuments d
+                  INNER JOIN dbo.FinancialBid b ON b.FinancialBidId=d.FinancialBidId
+                  WHERE b.TenderId=@TenderId
+                  ORDER BY GeneratedAtUtc,DocumentTitle;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                {
+                    DataTable documents = new DataTable();
+                    adapter.Fill(documents);
+                    documents.Columns.Add("DownloadUrl", typeof(string));
+                    foreach (DataRow document in documents.Rows)
+                    {
+                        if (document["GeneratedDocumentId"] != DBNull.Value)
+                        {
+                            document["DownloadUrl"] = ResolveUrl("~/Pages/DocumentDownload.aspx?generatedDocumentId=" +
+                                Convert.ToInt64(document["GeneratedDocumentId"], CultureInfo.InvariantCulture)
+                                    .ToString(CultureInfo.InvariantCulture));
+                        }
+                        else if (document["FinancialBidDocumentId"] != DBNull.Value)
+                        {
+                            document["DownloadUrl"] = ResolveUrl("~/Pages/DocumentDownload.aspx?financialBidDocumentId=" +
+                                Convert.ToInt64(document["FinancialBidDocumentId"], CultureInfo.InvariantCulture)
+                                    .ToString(CultureInfo.InvariantCulture));
+                        }
+                    }
+                    FinalDocumentsGrid.DataSource = documents;
+                    FinalDocumentsGrid.DataBind();
+                }
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT TOP (1) w.OrderNo,w.IssueDate,w.Amount,w.WorkDescription,w.AuthorizedSignatory,c.Name AS ContractorName
+                  FROM dbo.WorkOrder w
+                  INNER JOIN dbo.Contractors c ON c.ContractorId=w.ContractorId
+                  WHERE w.TenderId=@TenderId
+                  ORDER BY w.CreatedDate DESC,w.WorkOrderId DESC;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    WorkOrderSummary.Text = reader.Read()
+                        ? ModuleDb.Html(reader["OrderNo"]) + " · " +
+                          Convert.ToDateTime(reader["IssueDate"], CultureInfo.InvariantCulture)
+                              .ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + " · " +
+                          ModuleDb.Html(reader["ContractorName"]) + " · INR " +
+                          Convert.ToDecimal(reader["Amount"], CultureInfo.InvariantCulture)
+                              .ToString("N2", CultureInfo.CurrentCulture) + " · " +
+                          ModuleDb.Html(reader["WorkDescription"]) + " · Authorized by " +
+                          ModuleDb.Html(reader["AuthorizedSignatory"])
+                        : "No work order record is available.";
+                }
+            }
+
+            using (SqlCommand command = new SqlCommand(
+                @"SELECT TOP (1) a.AgreementNo,a.AgreementDate,a.ApprovedAmount,c.Name AS ContractorName,
+                         a.TermsAndConditions
+                  FROM dbo.Agreement a
+                  INNER JOIN dbo.Contractors c ON c.ContractorId=a.ContractorId
+                  WHERE a.TenderId=@TenderId
+                  ORDER BY a.CreatedDate DESC,a.AgreementId DESC;", connection))
+            {
+                ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
+                using (SqlDataReader reader = command.ExecuteReader())
+                {
+                    AgreementSummary.Text = reader.Read()
+                        ? ModuleDb.Html(reader["AgreementNo"]) + " · " +
+                          Convert.ToDateTime(reader["AgreementDate"], CultureInfo.InvariantCulture)
+                              .ToString("dd MMM yyyy", CultureInfo.InvariantCulture) + " · " +
+                          ModuleDb.Html(reader["ContractorName"]) + " · INR " +
+                          Convert.ToDecimal(reader["ApprovedAmount"], CultureInfo.InvariantCulture)
+                              .ToString("N2", CultureInfo.CurrentCulture) + " · " +
+                          ModuleDb.Html(reader["TermsAndConditions"])
+                        : "No tender agreement record is available.";
+                }
+            }
         }
 
         private static int GetWorkflowCardNumber(string stageName)

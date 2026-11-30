@@ -1,0 +1,62 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 724 >>
+stream
+BT
+/F1 10 Tf
+50 750 Td
+14 TL
+(DEMONSTRATION DATA - NOT A LIVE TENDER) Tj
+T*
+(SMC tender lifecycle presentation sample; all values and organizations are fictional.) Tj
+T*
+(Tender number: DEMO-SMC-003) Tj
+T*
+(Department: Zone 1) Tj
+T*
+(Tender title: DEMO - Zone 1 Road and Drainage Maintenance Package) Tj
+T*
+(Category: Road and Drainage Maintenance) Tj
+T*
+(Estimated amount \(INR\): 4875000.00) Tj
+T*
+(DOCUMENT: FICTIONAL BIDDER PROFILE) Tj
+T*
+(Organization: DEMO Central Ward Infrastructure Group) Tj
+T*
+(Illustrative bid rank: 2) Tj
+T*
+(Registration, contact details, tax identifiers, and personal information are) Tj
+T*
+(intentionally omitted.) Tj
+T*
+(This organization and profile exist only for demonstration.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1085
+%%EOF
