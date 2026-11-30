@@ -328,35 +328,55 @@
             </asp:Panel>
         <asp:Panel ID="ApprovalsWizardPanel" runat="server" data-je-only="true" Visible="false">
             <h3>Approval checklist</h3>
-            <p class="message">These checkboxes record JE's administrative status only. They are not a substitute for official approval documents or competent-authority approval.</p>
+            <p class="approval-checklist-note">These checkboxes record JE's administrative status only. They are not a substitute for official approval documents or competent-authority approval.</p>
             <ul class="approval-checklist">
-                <li class="approval-checklist-item">
-                    <div class="approval-wizard-check"><asp:CheckBox ID="AdministrativeApprovalCheck" runat="server" Text="Administrative Approval" /></div>
-                    <asp:TextBox ID="AdministrativeApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
-                    <asp:TextBox ID="AdministrativeApprovalDateText" runat="server" TextMode="Date" />
+                <li class="approval-checklist-item" data-approval-card="true">
+                    <div class="approval-card-heading">
+                        <div class="approval-wizard-check"><asp:CheckBox ID="AdministrativeApprovalCheck" runat="server" Text="Administrative Approval" /></div>
+                        <span class="approval-checklist-status is-pending" data-approval-status="true" aria-live="polite">Pending</span>
+                    </div>
+                    <div class="approval-card-fields">
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="AdministrativeApprovalReferenceText">Approval reference number</asp:Label><asp:TextBox ID="AdministrativeApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" /></div>
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="AdministrativeApprovalDateText">Approval date (DD-MM-YYYY)</asp:Label><asp:TextBox ID="AdministrativeApprovalDateText" runat="server" TextMode="Date" /></div>
+                    </div>
                     <asp:FileUpload ID="AdministrativeApprovalDocumentUpload" runat="server" Visible="false" />
-                    <asp:HyperLink ID="AdministrativeApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
+                    <asp:HyperLink ID="AdministrativeApprovalDocumentLink" runat="server" CssClass="approval-card-document-link" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
-                <li class="approval-checklist-item">
-                    <div class="approval-wizard-check"><asp:CheckBox ID="TechnicalSanctionApprovalCheck" runat="server" Text="Technical Sanction (TS) Approval" /></div>
-                    <asp:TextBox ID="TechnicalSanctionApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
-                    <asp:TextBox ID="TechnicalSanctionApprovalDateText" runat="server" TextMode="Date" />
+                <li class="approval-checklist-item" data-approval-card="true">
+                    <div class="approval-card-heading">
+                        <div class="approval-wizard-check"><asp:CheckBox ID="TechnicalSanctionApprovalCheck" runat="server" Text="Technical Sanction (TS) Approval" /></div>
+                        <span class="approval-checklist-status is-pending" data-approval-status="true" aria-live="polite">Pending</span>
+                    </div>
+                    <div class="approval-card-fields">
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="TechnicalSanctionApprovalReferenceText">Approval reference number</asp:Label><asp:TextBox ID="TechnicalSanctionApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" /></div>
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="TechnicalSanctionApprovalDateText">Approval date (DD-MM-YYYY)</asp:Label><asp:TextBox ID="TechnicalSanctionApprovalDateText" runat="server" TextMode="Date" /></div>
+                    </div>
                     <asp:FileUpload ID="TechnicalSanctionApprovalDocumentUpload" runat="server" Visible="false" />
-                    <asp:HyperLink ID="TechnicalSanctionApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
+                    <asp:HyperLink ID="TechnicalSanctionApprovalDocumentLink" runat="server" CssClass="approval-card-document-link" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
-                <li class="approval-checklist-item">
-                    <div class="approval-wizard-check"><asp:CheckBox ID="GeneralBodyApprovalCheck" runat="server" Text="General Body (GB) Approval" /></div>
-                    <asp:TextBox ID="GeneralBodyApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
-                    <asp:TextBox ID="GeneralBodyApprovalDateText" runat="server" TextMode="Date" />
+                <li class="approval-checklist-item" data-approval-card="true">
+                    <div class="approval-card-heading">
+                        <div class="approval-wizard-check"><asp:CheckBox ID="GeneralBodyApprovalCheck" runat="server" Text="General Body (GB) Approval" /></div>
+                        <span class="approval-checklist-status is-pending" data-approval-status="true" aria-live="polite">Pending</span>
+                    </div>
+                    <div class="approval-card-fields">
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="GeneralBodyApprovalReferenceText">Approval reference number</asp:Label><asp:TextBox ID="GeneralBodyApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" /></div>
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="GeneralBodyApprovalDateText">Approval date (DD-MM-YYYY)</asp:Label><asp:TextBox ID="GeneralBodyApprovalDateText" runat="server" TextMode="Date" /></div>
+                    </div>
                     <asp:FileUpload ID="GeneralBodyApprovalDocumentUpload" runat="server" Visible="false" />
-                    <asp:HyperLink ID="GeneralBodyApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
+                    <asp:HyperLink ID="GeneralBodyApprovalDocumentLink" runat="server" CssClass="approval-card-document-link" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
-                <li class="approval-checklist-item">
-                    <div class="approval-wizard-check"><asp:CheckBox ID="DpdcApprovalCheck" runat="server" Text="DPDC Approval" /></div>
-                    <asp:TextBox ID="DpdcApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" />
-                    <asp:TextBox ID="DpdcApprovalDateText" runat="server" TextMode="Date" />
+                <li class="approval-checklist-item" data-approval-card="true">
+                    <div class="approval-card-heading">
+                        <div class="approval-wizard-check"><asp:CheckBox ID="DpdcApprovalCheck" runat="server" Text="DPDC Approval" /></div>
+                        <span class="approval-checklist-status is-pending" data-approval-status="true" aria-live="polite">Pending</span>
+                    </div>
+                    <div class="approval-card-fields">
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="DpdcApprovalReferenceText">Approval reference number</asp:Label><asp:TextBox ID="DpdcApprovalReferenceText" runat="server" MaxLength="100" placeholder="Approval reference number" /></div>
+                        <div class="field"><asp:Label runat="server" AssociatedControlID="DpdcApprovalDateText">Approval date (DD-MM-YYYY)</asp:Label><asp:TextBox ID="DpdcApprovalDateText" runat="server" TextMode="Date" /></div>
+                    </div>
                     <asp:FileUpload ID="DpdcApprovalDocumentUpload" runat="server" Visible="false" />
-                    <asp:HyperLink ID="DpdcApprovalDocumentLink" runat="server" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
+                    <asp:HyperLink ID="DpdcApprovalDocumentLink" runat="server" CssClass="approval-card-document-link" Visible="false" Target="_blank" rel="noopener">View current approval document</asp:HyperLink>
                 </li>
             </ul>
             <details class="tender-form-optional">
@@ -472,6 +492,22 @@
         (function () {
             var wizard = document.querySelector(".tender-form");
             if (!wizard) return;
+            var approvalCards = wizard.querySelectorAll("[data-approval-card]");
+            Array.prototype.forEach.call(approvalCards, function (card) {
+                var checkbox = card.querySelector(".approval-wizard-check input[type='checkbox']");
+                var status = card.querySelector("[data-approval-status]");
+                if (!checkbox || !status) return;
+
+                function updateApprovalStatus() {
+                    var completed = checkbox.checked;
+                    status.textContent = completed ? "Completed" : "Pending";
+                    status.className = "approval-checklist-status " +
+                        (completed ? "is-completed" : "is-pending");
+                }
+
+                checkbox.addEventListener("change", updateApprovalStatus);
+                updateApprovalStatus();
+            });
             var stepField = wizard.querySelector("input[id$='WizardCurrentStep']");
             var completedField = wizard.querySelector("input[id$='WizardCompletedStepsMask']");
             var jeAdministratorField = wizard.querySelector("input[id$='JeAdministratorFlag']");

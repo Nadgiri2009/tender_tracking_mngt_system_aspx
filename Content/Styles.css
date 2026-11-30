@@ -985,10 +985,20 @@ tr:hover td { background: #fdfafd; }
     .tender-review-row { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: .5rem; }
 }
 
-.approval-checklist { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.approval-checklist-item { display: grid; grid-template-columns: minmax(12rem, .8fr) minmax(0, 1fr); align-items: start; gap: .65rem 1rem; padding: .85rem 0; border-bottom: 1px solid var(--border); }
-.approval-checklist-item:last-child { border-bottom: 0; }
-.approval-checklist-item > input, .approval-checklist-item > a { min-width: 0; }
+.approval-checklist-note { margin: .15rem 0 .65rem; color: var(--muted); font-size: .82rem; line-height: 1.4; }
+.approval-checklist { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.approval-checklist-item { display: grid; min-width: 0; gap: .45rem; padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.approval-card-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .75rem; }
+.approval-checklist-item .approval-wizard-check { display: flex; min-width: 0; min-height: 1.5rem; flex: 1 1 auto; align-items: center; gap: .5rem; }
+.approval-checklist-item .approval-wizard-check input[type="checkbox"] { grid-column: auto; flex: 0 0 auto; margin: 0; }
+.approval-checklist-item .approval-wizard-check label { grid-column: auto; min-width: 0; font-size: .92rem; font-weight: 650; line-height: 1.35; }
+.approval-checklist-status { display: inline-flex; min-height: 1.5rem; flex: 0 0 auto; align-items: center; padding: 0 .55rem; border: 1px solid var(--border); border-radius: 999px; background: #f8f5fa; color: var(--muted); font-size: .74rem; font-weight: 600; line-height: 1; white-space: nowrap; }
+.approval-checklist-status.is-completed { border-color: #c5e1d0; background: #edf7f0; color: var(--success); }
+.approval-card-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .75rem; min-width: 0; }
+.approval-card-fields .field { min-width: 0; gap: .2rem; margin: 0; }
+.approval-card-fields .field label { color: var(--muted); font-size: .76rem; font-weight: 600; }
+.approval-card-fields input { width: 100%; min-width: 0; height: 2.55rem; padding: .45rem .65rem; border-radius: 8px; }
+.approval-card-document-link { min-width: 0; overflow-wrap: anywhere; }
 .tender-review-grid { grid-template-columns: minmax(0, 1fr); }
 .tender-review-section { min-width: 0; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 .tender-review-section > summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; cursor: pointer; color: var(--purple-dark); font-weight: 700; }
@@ -998,7 +1008,7 @@ tr:hover td { background: #fdfafd; }
 .tender-review-status.is-incomplete { background: #fef3c7; color: #92400e; }
 
 @media (max-width: 760px) {
-    .approval-checklist-item { grid-template-columns: minmax(0, 1fr); }
+    .approval-card-fields { grid-template-columns: minmax(0, 1fr); }
     .tender-review-section { padding: .85rem; }
     .tender-review-section > summary { align-items: flex-start; }
 }
