@@ -32,8 +32,8 @@ namespace DepartmentModule.Helpers
                 { "Budget Approved", Submit("TenderDraftPreparation", "Tender Draft Created", "DepartmentOfficer") },
                 { "Tender Draft Created", Submit("TenderCommitteeApproval", "Tender Committee Approval", "DepartmentOfficer") },
                 { "Tender Committee Approval", Approve("TenderCommitteeApproval", "Publication Approval Pending", "TenderCommittee") },
-                { "Publication Approval Pending", Approve("PublicationApproval", "Tender Published", "CompetentAuthority") },
-                { "Tender Published", Submit("TechnicalBidOpening", "Technical Bid Opening", "TenderCommittee", "DepartmentOfficer") },
+                { "Publication Approval Pending", Approve("PublicationApproval", "Tender", "CompetentAuthority") },
+                { "Tender", Submit("TechnicalBidOpening", "Technical Bid Opening", "TenderCommittee", "DepartmentOfficer") },
                 { "Technical Bid Opening", Submit("TechnicalEvaluation", "Technical Evaluation", "TenderCommittee") },
                 { "Technical Evaluation", Approve("TechnicalEvaluation", "Technical Evaluation Approved", "TenderSection") },
                 { "Technical Evaluation Approved", Approve("TechnicalEvaluationCommitteeApproval", "Financial Bid Opening", "TenderCommittee") },
@@ -95,10 +95,10 @@ namespace DepartmentModule.Helpers
     {
         public const string PublicationRecorded =
             @"EXISTS(SELECT 1 FROM dbo.ApprovalHistory ah
-                    WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published')
+                    WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender')
               OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory wh
                         WHERE wh.TenderId=t.TenderId AND wh.WorkflowVersion=2
-                          AND wh.NewStatus=N'Tender Published')";
+                          AND wh.NewStatus=N'Tender')";
 
         public const string PublicTenderVisibility =
             @"t.IsDeleted=0
@@ -107,11 +107,11 @@ namespace DepartmentModule.Helpers
                    OR (s.TenderId IS NULL AND
                        (COALESCE(t.PublicationDate,t.SubmissionStartDate) IS NULL
                         OR COALESCE(t.PublicationDate,t.SubmissionStartDate)<=SYSUTCDATETIME())))
-              AND (t.CurrentStatus=N'Tender Published' OR (" + PublicationRecorded + "))";
+              AND (t.CurrentStatus=N'Tender' OR (" + PublicationRecorded + "))";
 
         public const string Approved =
                 "(t.CurrentStatus LIKE N'%Approved%' OR t.CurrentStatus IN " +
-                "(N'Tender Published',N'Final Approval',N'Agreement Completed',N'Work Order Generated'," +
+                "(N'Tender',N'Final Approval',N'Agreement Completed',N'Work Order Generated'," +
                 "N'Work Started',N'Measurement Book Updated',N'Payment Completed'))";
             public const string Pending =
                 "(t.CurrentStatus LIKE N'%Pending%' OR t.CurrentStatus IN " +
@@ -130,7 +130,7 @@ namespace DepartmentModule.Helpers
                     "(t.CurrentStatus NOT LIKE N'%cancel%' AND " +
                     "(" + PublicationRecorded + "))";
             public const string Active =
-                    "(t.CurrentStatus=N'Tender Published' AND s.PublicationStartUtc<=SYSUTCDATETIME() " +
+                    "(t.CurrentStatus=N'Tender' AND s.PublicationStartUtc<=SYSUTCDATETIME() " +
                     "AND s.CurrentClosingUtc>SYSUTCDATETIME() AND (" + PublicationRecorded + "))";
             public const string Closed =
                     "(t.CurrentStatus NOT LIKE N'%cancel%' AND " +
@@ -174,7 +174,7 @@ namespace DepartmentModule.Helpers
                 String.Equals(status, "Bill Submitted", StringComparison.OrdinalIgnoreCase))
                 return "badge status-pending";
             if ((status != null && status.IndexOf("Approved", StringComparison.OrdinalIgnoreCase) >= 0) ||
-                String.Equals(status, "Tender Published", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(status, "Tender", StringComparison.OrdinalIgnoreCase) ||
                 String.Equals(status, "Final Approval", StringComparison.OrdinalIgnoreCase) ||
                 String.Equals(status, "Agreement Completed", StringComparison.OrdinalIgnoreCase) ||
                 String.Equals(status, "Work Order Generated", StringComparison.OrdinalIgnoreCase) ||

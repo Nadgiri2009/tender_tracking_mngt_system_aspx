@@ -63,7 +63,7 @@ namespace DepartmentModule.Helpers
                   FROM dbo.Tender t
                   INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
                   WHERE t.TenderId=@TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0
-                    AND t.CurrentStatus=N'Tender Published'
+                    AND t.CurrentStatus=N'Tender'
                     AND s.PublicationStartUtc<=SYSUTCDATETIME()
                     AND s.CurrentClosingUtc>=SYSUTCDATETIME()
                     AND (t.SubmissionStartDate IS NULL OR t.SubmissionStartDate<=SYSUTCDATETIME())

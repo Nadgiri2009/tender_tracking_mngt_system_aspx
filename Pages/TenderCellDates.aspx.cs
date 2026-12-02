@@ -98,10 +98,10 @@ namespace DepartmentModule.Pages
                              s.PublicationStartUtc,s.CurrentClosingUtc,s.Remarks,
                              CASE WHEN EXISTS
                                   (SELECT 1 FROM dbo.ApprovalHistory ah
-                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published')
+                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender')
                                   OR EXISTS
                                   (SELECT 1 FROM dbo.TenderWorkflowHistory wh
-                                   WHERE wh.TenderId=t.TenderId AND wh.NewStatus=N'Tender Published')
+                                   WHERE wh.TenderId=t.TenderId AND wh.NewStatus=N'Tender')
                                   THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasBeenPublished
                       FROM dbo.Tender t
                       LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
@@ -298,10 +298,10 @@ namespace DepartmentModule.Pages
                          s.PublicationStartUtc,s.CurrentClosingUtc,
                          CASE WHEN EXISTS
                               (SELECT 1 FROM dbo.ApprovalHistory ah
-                               WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published')
+                               WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender')
                               OR EXISTS
                               (SELECT 1 FROM dbo.TenderWorkflowHistory wh
-                               WHERE wh.TenderId=t.TenderId AND wh.NewStatus=N'Tender Published')
+                               WHERE wh.TenderId=t.TenderId AND wh.NewStatus=N'Tender')
                               THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasBeenPublished
                   FROM dbo.Tender t WITH (UPDLOCK,HOLDLOCK)
                   LEFT JOIN dbo.TenderPublicationSchedule s WITH (UPDLOCK,HOLDLOCK)
@@ -360,7 +360,7 @@ namespace DepartmentModule.Pages
                       ModifiedBy=@ModifiedBy,ModifiedDate=SYSUTCDATETIME()
                   FROM dbo.Tender t
                   WHERE t.TenderId=@TenderId AND t.IsDeleted=0
-                    AND t.CurrentStatus<>N'Tender Published'
+                    AND t.CurrentStatus<>N'Tender'
                     AND EXISTS
                     (
                         SELECT 1

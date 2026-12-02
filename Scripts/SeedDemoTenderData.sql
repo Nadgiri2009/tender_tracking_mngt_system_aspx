@@ -116,7 +116,7 @@ INSERT INTO @Seeds VALUES
  N'Zone 8',4980000.00,N'Final_JE_ResubmitFinancialApproval',N'Final Financial Approval Rejected',9,3,0,1,0,1,1,1,N'Returned',0,0),
 (12,N'DEMO-PORTAL-012',N'DEMO-PORTAL-TRACK-012',N'DEMO - Demonstration Street Lighting Tender',
  N'DEMO ONLY. Illustrative published tender for street-light upgrades in Zone 1. Dates, scope, documents, approvals, and location are sample presentation data only; this is not an actual SMC tender.',
- N'Zone 1',3650000.00,N'Final_JE_OpenTechnicalBids',N'Tender Published',3,0,1,1,0,0,0,0,NULL,0,0),
+ N'Zone 1',3650000.00,N'Final_JE_OpenTechnicalBids',N'Tender',3,0,1,1,0,0,0,0,NULL,0,0),
 (13,N'DEMO-PORTAL-013',N'DEMO-PORTAL-TRACK-013',N'DEMO - Municipal Utility Works Package',
  N'DEMO ONLY. Illustrative utility works package in the Zoo department area. The Samiti returned financial bid opening with remarks and Tender Cell re-verification is pending.',
  N'Zoo',3270000.00,N'Final_Cell_ReverifyRejectedOpening',N'Financial Bid Opening Rejected',7,2,0,1,0,1,1,0,NULL,0,0);
@@ -552,8 +552,8 @@ BEGIN TRY
     INSERT INTO @Steps VALUES
     (1,N'Final_JE_SubmitTender',N'Draft',N'Pending Tender Cell Verification',N'JE'),
     (2,N'Final_Cell_InitialTenderDocumentVerification',N'Pending Tender Cell Verification',N'Submitted',N'TENDER_CELL'),
-    (3,N'Final_JE_PublishTender',N'Submitted',N'Tender Published',N'JE'),
-    (4,N'Final_JE_OpenTechnicalBids',N'Tender Published',N'Primary Verification Pending',N'JE'),
+    (3,N'Final_JE_PublishTender',N'Submitted',N'Tender',N'JE'),
+    (4,N'Final_JE_OpenTechnicalBids',N'Tender',N'Primary Verification Pending',N'JE'),
     (5,N'Final_JE_CompletePrimaryVerification',N'Primary Verification Pending',N'Primary Verification Completed',N'JE'),
     (6,N'Final_JE_ForwardToTenderCell',N'Primary Verification Completed',N'Tender Cell Verification Pending',N'JE'),
     (7,N'Final_Cell_CompleteSecondaryVerification',N'Tender Cell Verification Pending',N'Financial Bid Opening Approval Pending',N'TENDER_CELL'),

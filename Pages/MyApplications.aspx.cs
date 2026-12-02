@@ -304,7 +304,7 @@ namespace DepartmentModule.Pages
                   FROM dbo.Tender t
                   INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
                   WHERE " + TenderStatusBuckets.PublicTenderVisibility + @"
-                    AND t.CurrentStatus=N'Tender Published'
+                    AND t.CurrentStatus=N'Tender'
                     AND s.CurrentClosingUtc>SYSUTCDATETIME()
                     AND (t.SubmissionStartDate IS NULL OR t.SubmissionStartDate<=SYSUTCDATETIME())
                     AND (t.SubmissionDeadline IS NULL OR t.SubmissionDeadline>=SYSUTCDATETIME());",

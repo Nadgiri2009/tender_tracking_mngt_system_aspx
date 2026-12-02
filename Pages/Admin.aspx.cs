@@ -83,7 +83,7 @@ namespace DepartmentModule.Pages
                          SUM(CASE WHEN t.CurrentStatus=N'Draft' THEN 1 ELSE 0 END) AS DraftCount,
                          SUM(CASE WHEN t.CurrentStatus NOT LIKE N'%cancel%'
                                    AND published.TenderId IS NOT NULL THEN 1 ELSE 0 END) AS PublishedCount,
-                         SUM(CASE WHEN t.CurrentStatus=N'Tender Published'
+                         SUM(CASE WHEN t.CurrentStatus=N'Tender'
                                    AND s.PublicationStartUtc<=SYSUTCDATETIME()
                                    AND s.CurrentClosingUtc>SYSUTCDATETIME()
                                    AND published.TenderId IS NOT NULL THEN 1 ELSE 0 END) AS ActiveCount,
@@ -99,11 +99,11 @@ namespace DepartmentModule.Pages
                   (
                       SELECT ah.TenderId
                       FROM dbo.ApprovalHistory ah
-                      WHERE ah.NewStatus=N'Tender Published'
+                      WHERE ah.NewStatus=N'Tender'
                       UNION
                       SELECT wh.TenderId
                       FROM dbo.TenderWorkflowHistory wh
-                      WHERE wh.WorkflowVersion=2 AND wh.NewStatus=N'Tender Published'
+                      WHERE wh.WorkflowVersion=2 AND wh.NewStatus=N'Tender'
                   ) published ON published.TenderId=t.TenderId
                   GROUP BY d.DepartmentId,d.DepartmentName
                   ORDER BY d.DepartmentName;", connection))
@@ -130,7 +130,7 @@ namespace DepartmentModule.Pages
                          COALESCE(t.TenderCategory,N'Uncategorized') AS TenderCategory,d.DepartmentName,
                          COALESCE(u.FullName,N'') AS AssignedOfficer,
                          (SELECT MIN(ah.ApprovalDate) FROM dbo.ApprovalHistory ah
-                          WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published') AS PublicationDate,
+                          WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender') AS PublicationDate,
                          t.SubmissionStartDate,t.SubmissionDeadline,t.CurrentStatus,
                          CAST(CASE WHEN t.CurrentStatus=N'Draft' AND
                              (t.WorkflowVersion=1 OR

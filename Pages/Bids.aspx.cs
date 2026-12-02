@@ -880,7 +880,7 @@ namespace DepartmentModule.Pages
                 @"SELECT COUNT(1)
                   FROM dbo.Tender t
                   INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0 AND t.CurrentStatus=N'Tender Published'
+                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0 AND t.CurrentStatus=N'Tender'
                     AND s.PublicationStartUtc<=SYSUTCDATETIME()
                     AND s.CurrentClosingUtc>SYSUTCDATETIME();", connection, transaction))
             {
@@ -921,7 +921,7 @@ namespace DepartmentModule.Pages
         {
             string[] bidStatuses =
             {
-                "Tender Published", "Technical Bid Opening", "Technical Evaluation",
+                "Tender", "Technical Bid Opening", "Technical Evaluation",
                 "Technical Evaluation Approved", "Financial Bid Opening", "Financial Rate Opinion",
                 "Financial Evaluation", "MCA Opinion", "Tender Committee Recommendation",
                 "Final Approval", "Agreement Completed", "Work Order Generated", "Work Started",

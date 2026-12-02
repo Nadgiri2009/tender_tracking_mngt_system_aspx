@@ -1700,8 +1700,8 @@ BEGIN TRY
     VALUES
         (101,N'Final_JE_SubmitTender',N'Draft',N'Pending Tender Cell Verification',N'Draft',N'JE'),
         (102,N'Final_Cell_InitialTenderDocumentVerification',N'Pending Tender Cell Verification',N'Submitted',N'Pending JE Document Correction',N'TENDER_CELL'),
-        (103,N'Final_JE_PublishTender',N'Submitted',N'Tender Published',N'Submitted',N'JE'),
-        (104,N'Final_JE_OpenTechnicalBids',N'Tender Published',N'Primary Verification Pending',N'Tender Published',N'JE'),
+        (103,N'Final_JE_PublishTender',N'Submitted',N'Tender',N'Submitted',N'JE'),
+        (104,N'Final_JE_OpenTechnicalBids',N'Tender',N'Primary Verification Pending',N'Tender',N'JE'),
         (105,N'Final_JE_CompletePrimaryVerification',N'Primary Verification Pending',N'Primary Verification Completed',N'Primary Verification Pending',N'JE'),
         (106,N'Final_JE_ForwardToTenderCell',N'Primary Verification Completed',N'Tender Cell Verification Pending',N'Primary Verification Completed',N'JE'),
         (107,N'Final_Cell_CompleteSecondaryVerification',N'Tender Cell Verification Pending',N'Financial Bid Opening Approval Pending',N'Shortfall Generation Pending',N'TENDER_CELL'),

@@ -193,13 +193,13 @@ namespace DepartmentModule.Pages
                                             AND t.CurrentStatus=cellStage.StatusOnPending
                                       ) THEN 1 ELSE 0 END AS bit) AS IsTenderCellUploadStage,
                                  COALESCE((SELECT MIN(ah.ApprovalDate) FROM dbo.ApprovalHistory ah
-                                           WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published'),
+                                           WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender'),
                                           s.PublicationStartUtc) AS PublicationDate,
                                  t.SubmissionStartDate,t.SubmissionDeadline,t.CreatedDate,d.DepartmentName,u.FullName
                                  ,s.PublicationStartUtc,s.OriginalClosingUtc,s.CurrentClosingUtc,
                                  (SELECT COUNT(*) FROM dbo.TenderExtensionRequests e
                                   WHERE e.TenderId=t.TenderId AND e.ReviewStatus=N'Approved') AS ApprovedExtensionCount,
-                                 CASE WHEN t.CurrentStatus=N'Tender Published'
+                                 CASE WHEN t.CurrentStatus=N'Tender'
                                            AND s.PublicationStartUtc<=SYSUTCDATETIME()
                                            AND s.CurrentClosingUtc>SYSUTCDATETIME() THEN CAST(1 AS bit)
                                       ELSE CAST(0 AS bit) END AS IsBidWindowOpen
@@ -217,19 +217,19 @@ namespace DepartmentModule.Pages
                                  AND t.CurrentStatus NOT LIKE N'%cancel%'
                                  AND
                                     (EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
-                                            WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender Published')
+                                            WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender')
                                      OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                                WHERE publicWorkflowHistory.TenderId=t.TenderId
                                                  AND publicWorkflowHistory.WorkflowVersion=2
-                                                 AND publicWorkflowHistory.NewStatus=N'Tender Published')))
+                                                 AND publicWorkflowHistory.NewStatus=N'Tender')))
                                 OR (@CurrentUserId>0 AND @IsContractor=1 AND
                                     (EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
-                                            WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender Published')
+                                            WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender')
                                      OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                                WHERE publicWorkflowHistory.TenderId=t.TenderId
                                                  AND publicWorkflowHistory.WorkflowVersion=2
-                                                 AND publicWorkflowHistory.NewStatus=N'Tender Published')
-                                     OR (t.WorkflowVersion=2 AND t.CurrentStatus IN (N'Tender Published',N'Completed'))
+                                                 AND publicWorkflowHistory.NewStatus=N'Tender')
+                                     OR (t.WorkflowVersion=2 AND t.CurrentStatus IN (N'Tender',N'Completed'))
                                      OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowAssignments ownAssignment
                                                WHERE ownAssignment.TenderId=t.TenderId AND ownAssignment.IsCurrent=1
                                                  AND ownAssignment.AssignedRoleId=@RoleId
@@ -431,7 +431,7 @@ namespace DepartmentModule.Pages
                     ? CanUploadTenderDocuments()
                     : false;
                 bool acceptingBids = String.Equals(
-                    TenderStatus, "Tender Published", StringComparison.OrdinalIgnoreCase) &&
+                    TenderStatus, "Tender", StringComparison.OrdinalIgnoreCase) &&
                     IsPublicationWindowOpen;
                 ApplyTenderLink.Visible = acceptingBids &&
                     (CurrentUserId == 0 || HasAnyRole("Contractor"));
@@ -455,7 +455,7 @@ namespace DepartmentModule.Pages
                 WorkflowTransition transition = IsFinalWorkflow ? null : WorkflowRules.ForStatus(TenderStatus);
                 SubmitWorkflowButton.Visible = transition != null && transition.SubmitRoles.Length > 0 &&
                     WorkflowRolesAllowed(transition.SubmitRoles);
-                if (String.Equals(TenderStatus, "Tender Published", StringComparison.OrdinalIgnoreCase))
+                if (String.Equals(TenderStatus, "Tender", StringComparison.OrdinalIgnoreCase))
                     SubmitWorkflowButton.Visible = false;
                 ApproveButton.Visible = transition != null && transition.ApproverRoles.Length > 0 &&
                     WorkflowRolesAllowed(transition.ApproverRoles);
@@ -566,7 +566,7 @@ namespace DepartmentModule.Pages
                   FROM dbo.TenderBudgetOpinions o INNER JOIN dbo.Users u ON u.UserId=o.ApprovedBy
                   WHERE o.TenderId=@TenderId ORDER BY o.OpinionAtUtc DESC;");
             ApplicationRequirementsPanel.Visible = IsFinalWorkflow &&
-                String.Equals(TenderStatus, "Tender Published", StringComparison.OrdinalIgnoreCase);
+                String.Equals(TenderStatus, "Tender", StringComparison.OrdinalIgnoreCase);
             if (ApplicationRequirementsPanel.Visible)
             {
                 BindGrid(connection, ApplicationRequirementsGrid,
@@ -780,7 +780,7 @@ namespace DepartmentModule.Pages
                     int stageOrder = Convert.ToInt32(reader["StageOrder"], CultureInfo.InvariantCulture);
                     int initialOrder = Convert.ToInt32(reader["InitialStageOrder"], CultureInfo.InvariantCulture);
                     int publishOrder = Convert.ToInt32(reader["PublishStageOrder"], CultureInfo.InvariantCulture);
-                    bool terminal = String.Equals(status, "Tender Published", StringComparison.OrdinalIgnoreCase) ||
+                    bool terminal = String.Equals(status, "Tender", StringComparison.OrdinalIgnoreCase) ||
                         String.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase) ||
                         status.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0;
                     if (stageOrder <= initialOrder || stageOrder >= publishOrder || terminal ||
@@ -1644,7 +1644,7 @@ namespace DepartmentModule.Pages
             if (status.IndexOf("Pending JE Document Correction", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 status.IndexOf("Pending Tender Cell Verification", StringComparison.OrdinalIgnoreCase) >= 0)
                 return 2;
-            if (status == "Tender Published" ||
+            if (status == "Tender" ||
                 status.IndexOf("Primary Verification", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 status.IndexOf("Tender Cell Verification", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 status.IndexOf("Shortfall", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2658,7 +2658,7 @@ namespace DepartmentModule.Pages
         private void SaveTransition(string action)
         {
             if (!RequireTenderAccess()) return;
-            if (String.Equals(TenderStatus, "Tender Published", StringComparison.OrdinalIgnoreCase))
+            if (String.Equals(TenderStatus, "Tender", StringComparison.OrdinalIgnoreCase))
             {
                 ShowError("Bid opening is managed by the authorized opening workflow after the approved publication closing time.");
                 return;
@@ -2910,7 +2910,7 @@ namespace DepartmentModule.Pages
         {
             string[] bidStatuses =
             {
-                "Tender Published", "Technical Bid Opening", "Technical Evaluation",
+                "Tender", "Technical Bid Opening", "Technical Evaluation",
                 "Technical Evaluation Approved", "Financial Bid Opening", "Financial Rate Opinion",
                 "Financial Evaluation", "MCA Opinion", "Tender Committee Recommendation",
                 "Final Approval", "Agreement Completed", "Work Order Generated", "Work Started",

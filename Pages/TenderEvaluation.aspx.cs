@@ -75,7 +75,7 @@ namespace DepartmentModule.Pages
                            FROM dbo.Tender t
                            INNER JOIN dbo.Departments d ON d.DepartmentId=t.DepartmentId
                            INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                           WHERE t.IsDeleted=0 AND t.CurrentStatus=N'Tender Published'
+                           WHERE t.IsDeleted=0 AND t.CurrentStatus=N'Tender'
                              AND s.PublicationStartUtc<=SYSUTCDATETIME()
                              AND s.CurrentClosingUtc<=SYSUTCDATETIME()
                              AND NOT EXISTS(SELECT 1 FROM dbo.TenderBidOpening o WHERE o.TenderId=t.TenderId)" +
@@ -591,7 +591,7 @@ namespace DepartmentModule.Pages
                     throw new InvalidOperationException("The tender is outside your department.");
                 if (!IsAdministrator && ModuleDb.UserOutsideTenderDepartment(connection, tx, CurrentUserId, tenderDepartmentId))
                     throw new InvalidOperationException("The tender is outside your assigned department.");
-                if (status != "Tender Published")
+                if (status != "Tender")
                     throw new InvalidOperationException("Only a published tender can be opened.");
 
                 DateTime now = ModuleDb.UtcNow(connection, tx);
@@ -648,7 +648,7 @@ namespace DepartmentModule.Pages
 
                 int changed = ModuleDb.NonQuery(connection, tx,
                     @"UPDATE dbo.Tender SET CurrentStatus=N'Technical Bid Opening',ModifiedBy=@UserId,ModifiedDate=@Now
-                      WHERE TenderId=@TenderId AND CurrentStatus=N'Tender Published';",
+                      WHERE TenderId=@TenderId AND CurrentStatus=N'Tender';",
                     ModuleDb.Param("@UserId", SqlDbType.Int, CurrentUserId),
                     ModuleDb.Param("@Now", SqlDbType.DateTime2, now),
                     ModuleDb.Param("@TenderId", SqlDbType.Int, tenderId));
@@ -657,14 +657,14 @@ namespace DepartmentModule.Pages
                 ModuleDb.NonQuery(connection, tx,
                     @"INSERT INTO dbo.ApprovalHistory
                         (TenderId,ApprovalStage,PreviousStatus,NewStatus,Status,ApprovedBy,RoleAtAction,Remarks,ApprovalDate)
-                      VALUES(@TenderId,N'TechnicalBidOpening',N'Tender Published',N'Technical Bid Opening',N'Opened',
+                      VALUES(@TenderId,N'TechnicalBidOpening',N'Tender',N'Technical Bid Opening',N'Opened',
                              @UserId,@Role,@Remarks,@Now);",
                     ModuleDb.Param("@TenderId", SqlDbType.Int, tenderId),
                     ModuleDb.Param("@UserId", SqlDbType.Int, CurrentUserId),
                     ModuleDb.Param("@Role", SqlDbType.NVarChar, CurrentRole, 50),
                     ModuleDb.Param("@Remarks", SqlDbType.NVarChar, ModuleDb.Text(remarks), 1000),
                     ModuleDb.Param("@Now", SqlDbType.DateTime2, now));
-                ModuleDb.AddLifecycleHistory(connection, tx, tenderId, "Tender Published", "Technical Bid Opening", "Bids opened",
+                ModuleDb.AddLifecycleHistory(connection, tx, tenderId, "Tender", "Technical Bid Opening", "Bids opened",
                     CurrentUserId, CurrentRole, CurrentDepartmentId, remarks, null);
 
                 object tenderRow = ModuleDb.Scalar(connection, tx,

@@ -25,7 +25,7 @@ namespace DepartmentModule.Pages
                AND (@TenderType=N'' OR t.TenderType=@TenderType)
                AND (@TenderStatus=N'' OR
                     (@TenderStatus=N'open' AND " + PublicTenderVisibility + @"
-                     AND t.CurrentStatus=N'Tender Published'
+                     AND t.CurrentStatus=N'Tender'
                      AND (s.PublicationStartUtc IS NULL OR s.PublicationStartUtc<=SYSUTCDATETIME())
                      AND COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)>SYSUTCDATETIME()
                      AND (t.SubmissionStartDate IS NULL OR t.SubmissionStartDate<=SYSUTCDATETIME())
@@ -85,7 +85,7 @@ namespace DepartmentModule.Pages
                             (SELECT COUNT(*) FROM dbo.Tender t
                              LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
                              WHERE " + PublicTenderVisibility + @"
-                               AND t.CurrentStatus=N'Tender Published'
+                               AND t.CurrentStatus=N'Tender'
                                AND COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)>SYSUTCDATETIME()
                                AND (t.SubmissionStartDate IS NULL OR t.SubmissionStartDate<=SYSUTCDATETIME())
                                AND (t.SubmissionDeadline IS NULL OR t.SubmissionDeadline>=SYSUTCDATETIME())) AS ActiveTenders,
@@ -187,7 +187,7 @@ namespace DepartmentModule.Pages
                          COALESCE(t.TenderCategory,N'Uncategorized') AS TenderCategory,d.DepartmentName,
                          COALESCE((SELECT MIN(ah.ApprovalDate)
                                    FROM dbo.ApprovalHistory ah
-                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published'),
+                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender'),
                                   t.PublicationDate,s.PublicationStartUtc,t.SubmissionStartDate) AS PublicationDate,
                          COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline) AS CurrentClosingUtc,t.CurrentStatus,
                          CASE WHEN " + PublicTenderVisibility + @"
@@ -195,10 +195,10 @@ namespace DepartmentModule.Pages
                          CASE WHEN " + PublicTenderVisibility + @"
                                    OR (@IsInternalAccount=1 AND
                                        NOT EXISTS (SELECT 1 FROM dbo.ApprovalHistory ah
-                                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published')
+                                                   WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender')
                                        AND NOT EXISTS (SELECT 1 FROM dbo.TenderWorkflowHistory wh
                                                        WHERE wh.TenderId=t.TenderId AND wh.WorkflowVersion=2
-                                                         AND wh.NewStatus=N'Tender Published')
+                                                         AND wh.NewStatus=N'Tender')
                                        AND
                                        (
                                            @IsJeAdministrator=1
@@ -212,7 +212,7 @@ namespace DepartmentModule.Pages
                                        ))
                               THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS CanViewTenderDetails,
                          CASE WHEN " + PublicTenderVisibility + @"
-                                   AND t.CurrentStatus=N'Tender Published'
+                                   AND t.CurrentStatus=N'Tender'
                                    AND (s.PublicationStartUtc IS NULL OR s.PublicationStartUtc<=SYSUTCDATETIME())
                                    AND COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)>SYSUTCDATETIME()
                                    AND (t.SubmissionStartDate IS NULL OR t.SubmissionStartDate<=SYSUTCDATETIME())

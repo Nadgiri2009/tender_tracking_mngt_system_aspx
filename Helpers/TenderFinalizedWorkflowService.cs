@@ -288,7 +288,7 @@ namespace DepartmentModule.Helpers
                     currentStageOrder <= initialStageOrder)
                     throw new InvalidOperationException("The tender is already at its JE-controlled starting stage.");
                 if (currentStageOrder >= publishStageOrder ||
-                    String.Equals(previousStatus, "Tender Published", StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(previousStatus, "Tender", StringComparison.OrdinalIgnoreCase) ||
                     String.Equals(previousStatus, "Completed", StringComparison.OrdinalIgnoreCase) ||
                     previousStatus.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0)
                     throw new InvalidOperationException("This tender has reached publication or a legally restricted terminal stage and cannot be recalled.");

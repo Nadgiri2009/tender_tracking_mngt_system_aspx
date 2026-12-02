@@ -79,7 +79,7 @@ namespace DepartmentModule.Pages
                            FROM dbo.Tender t
                            INNER JOIN dbo.Departments d ON d.DepartmentId=t.DepartmentId
                            LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                           WHERE t.IsDeleted=0 AND t.CurrentStatus=N'Tender Published'" + TenderScope("t") + ownerScope +
+                           WHERE t.IsDeleted=0 AND t.CurrentStatus=N'Tender'" + TenderScope("t") + ownerScope +
                            " ORDER BY s.CurrentClosingUtc,t.TenderNumber;";
             using (SqlConnection connection = ModuleDb.OpenConnection())
             using (SqlCommand command = new SqlCommand(sql, connection))
@@ -107,7 +107,7 @@ namespace DepartmentModule.Pages
                   FROM dbo.Tender t
                   INNER JOIN dbo.Departments d ON d.DepartmentId=t.DepartmentId
                   LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0 AND t.CurrentStatus=N'Tender Published'" +
+                  WHERE t.TenderId=@TenderId AND t.IsDeleted=0 AND t.CurrentStatus=N'Tender'" +
                   TenderScope("t") + ownership + ";", connection))
             {
                 ModuleDb.AddParameter(command, "@TenderId", SqlDbType.Int, TenderId);
@@ -295,7 +295,7 @@ namespace DepartmentModule.Pages
                 {
                     if (!reader.Read() || Convert.ToInt32(reader["IsAuthorized"], CultureInfo.InvariantCulture) != 1)
                         throw new InvalidOperationException("The tender or your active role could not be verified.");
-                    if (Convert.ToString(reader["CurrentStatus"]) != "Tender Published")
+                    if (Convert.ToString(reader["CurrentStatus"]) != "Tender")
                         throw new InvalidOperationException("Extensions are only available for published tenders.");
                     if (!IsAdministrator && Convert.ToInt32(reader["CreatedBy"], CultureInfo.InvariantCulture) != CurrentUserId)
                         throw new InvalidOperationException("You may only request extensions for tenders you own.");
@@ -374,7 +374,7 @@ namespace DepartmentModule.Pages
                     throw new InvalidOperationException("The tender is outside your department.");
                 if (!IsAdministrator && ModuleDb.UserOutsideTenderDepartment(connection, tx, CurrentUserId, tenderDepartmentId))
                     throw new InvalidOperationException("The tender is outside your assigned department.");
-                if (status != "Tender Published")
+                if (status != "Tender")
                     throw new InvalidOperationException("A publication schedule can only be configured for a tender approved for publication.");
 
                 DateTime now = ModuleDb.UtcNow(connection, tx);
@@ -454,7 +454,7 @@ namespace DepartmentModule.Pages
                     throw new InvalidOperationException("The tender is outside your assigned department.");
                 if (CurrentRole != "Admin" && createdBy != CurrentUserId)
                     throw new InvalidOperationException("You may only request extensions for tenders you own.");
-                if (status != "Tender Published" ||
+                if (status != "Tender" ||
                     ModuleDb.Exists(connection, tx, "SELECT COUNT(1) FROM dbo.TenderBidOpening WHERE TenderId=@TenderId;",
                         ModuleDb.Param("@TenderId", SqlDbType.Int, TenderId)))
                     throw new InvalidOperationException("Extensions are unavailable after bid opening or evaluation begins.");
@@ -539,7 +539,7 @@ namespace DepartmentModule.Pages
                     throw new InvalidOperationException("The tender is outside your department.");
                 if (CurrentRole != "Admin" && ModuleDb.UserOutsideTenderDepartment(connection, tx, CurrentUserId, tenderDepartmentId))
                     throw new InvalidOperationException("The tender is outside your assigned department.");
-                if (status != "Tender Published" ||
+                if (status != "Tender" ||
                     ModuleDb.Exists(connection, tx, "SELECT COUNT(1) FROM dbo.TenderBidOpening WHERE TenderId=@TenderId;",
                         ModuleDb.Param("@TenderId", SqlDbType.Int, tenderId)))
                     throw new InvalidOperationException("The tender has entered bid opening or evaluation.");

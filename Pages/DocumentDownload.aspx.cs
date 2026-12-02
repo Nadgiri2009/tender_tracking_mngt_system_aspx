@@ -97,11 +97,11 @@ namespace DepartmentModule.Pages
                         AND (
                             ((@CurrentUserId=0 OR @IsContractor=1) AND
                                 (EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
-                                        WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender Published')
+                                        WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender')
                                  OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                            WHERE publicWorkflowHistory.TenderId=t.TenderId
                                              AND publicWorkflowHistory.WorkflowVersion=2
-                                             AND publicWorkflowHistory.NewStatus=N'Tender Published')))
+                                             AND publicWorkflowHistory.NewStatus=N'Tender')))
                             OR (@CurrentUserId>0 AND @IsContractor=0
                                 AND (@CurrentRole<>N'DepartmentOfficer' OR t.CreatedBy=@CurrentUserId))
                         )
@@ -158,11 +158,11 @@ namespace DepartmentModule.Pages
                         AND (
                             ((@CurrentUserId=0 OR @IsContractor=1) AND
                                 (EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
-                                        WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender Published')
+                                        WHERE publicHistory.TenderId=t.TenderId AND publicHistory.NewStatus=N'Tender')
                                  OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                            WHERE publicWorkflowHistory.TenderId=t.TenderId
                                              AND publicWorkflowHistory.WorkflowVersion=2
-                                             AND publicWorkflowHistory.NewStatus=N'Tender Published')))
+                                             AND publicWorkflowHistory.NewStatus=N'Tender')))
                             OR (@CurrentUserId>0 AND @IsContractor=0
                                 AND (@CurrentRole<>N'DepartmentOfficer' OR t.CreatedBy=@CurrentUserId))
                         )
@@ -226,22 +226,22 @@ namespace DepartmentModule.Pages
                              (
                                  EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
                                         WHERE publicHistory.TenderId=t.TenderId
-                                          AND publicHistory.NewStatus=N'Tender Published')
+                                          AND publicHistory.NewStatus=N'Tender')
                                  OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                            WHERE publicWorkflowHistory.TenderId=t.TenderId
                                              AND publicWorkflowHistory.WorkflowVersion=2
-                                             AND publicWorkflowHistory.NewStatus=N'Tender Published')
+                                             AND publicWorkflowHistory.NewStatus=N'Tender')
                              ))
                             OR (@CurrentUserId>0 AND @IsContractor=1 AND
                                 (
                                     EXISTS(SELECT 1 FROM dbo.ApprovalHistory publicHistory
                                            WHERE publicHistory.TenderId=t.TenderId
-                                             AND publicHistory.NewStatus=N'Tender Published')
+                                             AND publicHistory.NewStatus=N'Tender')
                                     OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowHistory publicWorkflowHistory
                                               WHERE publicWorkflowHistory.TenderId=t.TenderId
                                                 AND publicWorkflowHistory.WorkflowVersion=2
-                                                AND publicWorkflowHistory.NewStatus=N'Tender Published')
-                                    OR (t.WorkflowVersion=2 AND t.CurrentStatus IN (N'Tender Published',N'Completed'))
+                                                AND publicWorkflowHistory.NewStatus=N'Tender')
+                                    OR (t.WorkflowVersion=2 AND t.CurrentStatus IN (N'Tender',N'Completed'))
                                     OR EXISTS(SELECT 1 FROM dbo.TenderWorkflowAssignments ownAssignment
                                               WHERE ownAssignment.TenderId=t.TenderId
                                                 AND ownAssignment.IsCurrent=1

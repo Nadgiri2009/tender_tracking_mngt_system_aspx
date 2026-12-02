@@ -1351,7 +1351,7 @@ namespace DepartmentModule.Pages
 
         protected void PublishButton_Click(object sender, EventArgs e)
         {
-            ProcessStage("Final_JE_PublishTender", "tender.publication.manage", "Tender Published",
+            ProcessStage("Final_JE_PublishTender", "tender.publication.manage", "Tender",
                 PublishRemarksText.Text, null, null);
         }
 
@@ -2373,7 +2373,7 @@ namespace DepartmentModule.Pages
                       INNER JOIN dbo.TenderPublicationSchedule s WITH (UPDLOCK,HOLDLOCK)
                         ON s.TenderId=t.TenderId
                       WHERE t.TenderId=@TenderId AND t.WorkflowVersion=2 AND t.IsDeleted=0
-                        AND t.CurrentStatus=N'Tender Published'
+                        AND t.CurrentStatus=N'Tender'
                         AND s.PublicationStartUtc<=SYSUTCDATETIME()
                         AND s.CurrentClosingUtc<=SYSUTCDATETIME()
                         AND NOT EXISTS(SELECT 1 FROM dbo.TenderBidOpening o WITH (UPDLOCK,HOLDLOCK)

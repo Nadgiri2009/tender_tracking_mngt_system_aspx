@@ -333,15 +333,15 @@ namespace DepartmentModule.Pages
             string sql = @"SELECT
                 (SELECT COUNT(*) FROM dbo.Tender t WHERE " + tenderScope + " AND " + pendingPredicate + @") AS PendingApprovals,
                 (SELECT COUNT(*) FROM dbo.Tender t LEFT JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender Published'
+                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender'
                    AND (s.TenderId IS NULL OR s.PublicationStartUtc>SYSUTCDATETIME())) AS AwaitingPublication,
                 (SELECT COUNT(*) FROM dbo.Tender t INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender Published'
+                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender'
                    AND s.PublicationStartUtc<=SYSUTCDATETIME() AND s.CurrentClosingUtc>SYSUTCDATETIME()) AS CurrentlyPublished,
                 (SELECT COUNT(*) FROM dbo.TenderExtensionRequests e INNER JOIN dbo.Tender t ON t.TenderId=e.TenderId
                  WHERE " + tenderScope + @" AND e.ReviewStatus=N'Pending') AS ExtensionRequests,
                 (SELECT COUNT(*) FROM dbo.Tender t INNER JOIN dbo.TenderPublicationSchedule s ON s.TenderId=t.TenderId
-                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender Published'
+                 WHERE " + tenderScope + @" AND t.CurrentStatus=N'Tender'
                    AND s.CurrentClosingUtc<=SYSUTCDATETIME()
                    AND NOT EXISTS(SELECT 1 FROM dbo.TenderBidOpening o WHERE o.TenderId=t.TenderId)) AS PendingBidOpenings,
                 (SELECT COUNT(*) FROM dbo.TenderEvaluation e INNER JOIN dbo.Tender t ON t.TenderId=e.TenderId
@@ -381,7 +381,7 @@ namespace DepartmentModule.Pages
                          COALESCE(t.TenderCategory,N'Uncategorized') AS TenderCategory,d.DepartmentName,
                          COALESCE(u.FullName,N'') AS AssignedOfficer,
                          (SELECT MIN(ah.ApprovalDate) FROM dbo.ApprovalHistory ah
-                          WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender Published') AS PublicationDate,
+                          WHERE ah.TenderId=t.TenderId AND ah.NewStatus=N'Tender') AS PublicationDate,
                          t.SubmissionStartDate,t.SubmissionDeadline,t.CurrentStatus,t.CreatedDate
                   FROM dbo.Tender t INNER JOIN dbo.Departments d ON d.DepartmentId=t.DepartmentId
                   LEFT JOIN dbo.Users u ON u.UserId=t.CreatedBy

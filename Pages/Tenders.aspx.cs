@@ -190,12 +190,12 @@ namespace DepartmentModule.Pages
                                    SELECT CASE
                                        WHEN EXISTS
                                            (SELECT 1 FROM dbo.ApprovalHistory ph
-                                            WHERE ph.TenderId=t.TenderId AND ph.NewStatus=N'Tender Published')
+                                            WHERE ph.TenderId=t.TenderId AND ph.NewStatus=N'Tender')
                                          OR EXISTS
                                            (SELECT 1 FROM dbo.TenderWorkflowHistory pwh
                                             WHERE pwh.TenderId=t.TenderId AND pwh.WorkflowVersion=2
-                                              AND pwh.NewStatus=N'Tender Published')
-                                         OR t.CurrentStatus=N'Tender Published'
+                                              AND pwh.NewStatus=N'Tender')
+                                         OR t.CurrentStatus=N'Tender'
                                        THEN CASE
                                            WHEN s.PublicationStartUtc>SYSUTCDATETIME() THEN N'Scheduled'
                                            WHEN COALESCE(s.CurrentClosingUtc,t.SubmissionDeadline)<SYSUTCDATETIME() THEN N'Closed'
