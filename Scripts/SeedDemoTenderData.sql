@@ -1,5 +1,9 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET QUOTED_IDENTIFIER ON;
 
 IF DB_NAME() <> N'tender_tracking'
     THROW 51000, 'Demo seeding is restricted to the configured local tender_tracking development database.', 1;
